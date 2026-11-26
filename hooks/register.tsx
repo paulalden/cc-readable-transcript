@@ -173,6 +173,17 @@ export const register: Register = (on, options) => {
     return { ...result, displayContent: await joined(chunks) }
   })
 
+  // A reply stopped with Esc stays held, as it gets no last chunk. Once its
+  // drawing has taken the text, drop it when the next turn starts, so a
+  // reply stopped before any text is never drawn with the old one's.
+  on('turn.start', ($, e, next) => {
+    if (e.agentId === undefined) {
+      held.clear()
+    }
+
+    return next(e)
+  })
+
   // Claude's own words: the engine's own drawing, so the theme's colours
   // apply, with a line down the left and one along the bottom carrying the
   // time at its right end. No top line: whatever is above, such as your

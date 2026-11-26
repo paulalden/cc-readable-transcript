@@ -56,17 +56,25 @@ defaults are from [Nord](https://www.nordtheme.com).
 | `done`    | a finished background task's line                  | `#a3be8c` |
 | `error`   | failed tool rows, and a failed task's line         | `#bf616a` |
 
-Or in `~/.claude/settings.json`:
+Or from a shell:
+
+```
+echo '{"prose":"#b48ead"}' | claude plugin configure readable-transcript@readable-transcript --values-stdin
+```
+
+That saves it in `~/.claude/settings.json`:
 
 ```json
 {
   "pluginConfigs": {
-    "readable-transcript": {
+    "readable-transcript@readable-transcript": {
       "options": { "prose": "#b48ead" }
     }
   }
 }
 ```
+
+Restart Claude Code to apply it.
 
 ### Exact colours under tmux
 
