@@ -15,6 +15,8 @@ frame, and tool calls shrink to quiet one-line rows.
 - **Bash output:** the first 3 lines in grey, then a count of the rest.
 - **Background task notices:** a green line when the task finished, red when it failed or was stopped.
 - **No jump while Claude writes:** a reply is drawn once, when it is complete.
+  The cost: you don't see it appear line by line. Until it is done, only the
+  spinner moves.
 - **Esc keeps what was written:** a reply stopped part way stays on screen.
 - **Spacing:** a blank row after tool output, so replies don't crowd it.
 
@@ -23,6 +25,9 @@ frame, and tool calls shrink to quiet one-line rows.
 ![A long reply](docs/long.png)
 
 ## Install
+
+Tested on Claude Code 2.1.326. Older versions are untested and may not load
+the mod.
 
 At the prompt of a Claude Code terminal session:
 
@@ -75,6 +80,24 @@ That saves it in `~/.claude/settings.json`:
 ```
 
 Restart Claude Code to apply it.
+
+## Light terminals
+
+The default colours and the Nord theme are made for dark backgrounds. On a
+light one:
+
+- **Keep Claude's own light theme:** leave `/theme` as it is.
+- **Use your terminal's own colours:** `ansi256(0)` to `ansi256(15)` are the
+  16 colours your terminal's theme sets, so they suit its background.
+- **Not colour names:** Claude Code draws a name such as `magenta` in a fixed
+  shade of its own.
+
+```
+echo '{"prose":"ansi256(5)","prompt":"ansi256(4)","tool":"ansi256(8)","spinner":"ansi256(3)","done":"ansi256(2)","error":"ansi256(1)"}' \
+  | claude plugin configure readable-transcript@readable-transcript --values-stdin
+```
+
+Not yet tried on a light terminal.
 
 ## Theme
 
@@ -156,4 +179,15 @@ line has no time.
 - **Claude Code:** 2.1.326.
 - **View:** the standard terminal view, not fullscreen.
 - **Terminal:** Kitty, inside tmux.
-- **Not tested:** the desktop app.
+- **Not tested:** the desktop app, light terminals.
+
+## Developing
+
+- **Run it:** `claude --plugin-dir .` from a clone. Claude Code reloads the
+  mod when its files change.
+- **Test:** `claude plugin test .` runs `tests/register.test.tsx`.
+- **Check:** `claude plugin validate .`
+- **Type-check:** `npx -p typescript tsc -p .`, once Claude Code has loaded
+  the mod and written its types to `.claude-plugin/types/`.
+
+Changes are listed in [CHANGELOG.md](CHANGELOG.md).

@@ -1,4 +1,9 @@
-import type { PluginOptions, Register } from 'claude-code'
+import type {
+  Elements,
+  PluginOptions,
+  Register,
+  RenderSurface,
+} from 'claude-code'
 
 // The colours, each set in the plugin's options; these are the defaults,
 // from Nord. A colour is a hex code, a name such as "magenta", or
@@ -14,40 +19,42 @@ const DEFAULTS = {
   error: '#bf616a',
 }
 
+type Colours = typeof DEFAULTS
+
 const COLOUR = /^(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3}|[a-zA-Z]+|ansi256\(\d{1,3}\))$/
 
 // A value that is not a colour falls back to the default, so a typo never
 // leaves the transcript undrawn.
-const colours = (options: PluginOptions): typeof DEFAULTS => {
-  const pick = (key: keyof typeof DEFAULTS): string => {
+const colours = (options: PluginOptions): Colours => {
+  const pick = (key: keyof Colours): string => {
     const value = options[key]
 
     return typeof value === 'string' && COLOUR.test(value.trim())
       ? value.trim()
       : DEFAULTS[key]
   }
+  const keys = Object.keys(DEFAULTS) as (keyof Colours)[]
 
-  return {
-    prose: pick('prose'),
-    prompt: pick('prompt'),
-    tool: pick('tool'),
-    spinner: pick('spinner'),
-    done: pick('done'),
-    error: pick('error'),
-  }
+  return Object.fromEntries(keys.map(key => [key, pick(key)])) as Colours
 }
 
-// More rows than any one block draws, or columns wider than any pane; the
-// extra is clipped. Thin lines throughout: a thick ▌ beside thin ones clashed.
-// A filter that strips these from text copied out of the terminal must match
-// them.
-const BAR = Array(400).fill('│').join('\n')
-const FLOOR = '─'.repeat(400)
+// More rows than any one block draws, and more columns than any pane is
+// wide; the extra is clipped. Thin lines throughout: a thick ▌ beside thin
+// ones clashed.
+const MAX_ROWS = 400
+const MAX_COLUMNS = 400
+const BAR = Array(MAX_ROWS).fill('│').join('\n')
+const FLOOR = '─'.repeat(MAX_COLUMNS)
+
+// The blank row Claude Code's drawing of a message or the spinner opens
+// with. The line down the left starts below it.
+const OPENING_ROWS = 1
 
 // Your own messages: typed here, or sent from the phone or web app.
 const MINE = new Set(['composer', 'bridge'])
 const MAX_COMMAND = 100
 const MAX_RESULT_LINES = 3
+const MAX_RESULT_WIDTH = 120
 
 // A timestamps plugin, where one is installed, prefixes a reply with a dim
 // "[HH:MM:SS] " written as ANSI codes. Take it off the text and draw the time
@@ -55,13 +62,21 @@ const MAX_RESULT_LINES = 3
 // eslint-disable-next-line no-control-regex
 const STAMP = /^\u001b\[2m(\[\d{2}:\d{2}:\d{2}\])\u001b\[0m ?/
 
+// The module's own variables last until Claude Code exits, or until the
+// mod's files change and it reloads. A turn's start sorts them out.
+//
 // Replies held back while they are written, by the id their chunks carry,
-// each chunk in its place by index, and replies stopped with Esc, by the id
-// their drawing carries. A chunk is a promise: a fast reply's chunks are
-// handled at once, each waiting on the hooks beneath, so they settle out of
-// order. A reload empties both; it comes when a turn ends, when no reply is
-// being written.
+// each chunk in its place by index. A chunk is a promise: a fast reply's
+// chunks are handled at once, each waiting on the hooks beneath, so they
+// settle out of order. A reply leaves with its last chunk.
 const held = new Map<string, Promise<string>[]>()
+
+// Text found for a drawing of a reply with none, by the drawing's id, with
+// the id of the reply it came from.
+const recovered = new Map<string, { message: string; text: Promise<string> }>()
+
+// Replies stopped with Esc, by the drawing's id: kept for good, so a reply
+// drawn again keeps its text. One for each Esc.
 const stopped = new Map<string, Promise<string>>()
 
 const joined = (chunks: Promise<string>[]): Promise<string> =>
@@ -84,20 +99,20 @@ const stripControl = (text: string): string =>
 // the same reply finds it. Read, not taken: Claude Code also draws a reply
 // with empty text just before its last chunk, which must still find them.
 const recover = (requestId: string): Promise<string> => {
-  const kept = stopped.get(requestId)
+  const kept = stopped.get(requestId) ?? recovered.get(requestId)?.text
 
   if (kept !== undefined) {
     return kept
   }
 
-  const last = [...held.keys()].pop()
+  const message = [...held.keys()].pop()
 
-  if (last === undefined) {
+  if (message === undefined) {
     return Promise.resolve('')
   }
 
-  const text = joined(held.get(last) ?? [])
-  stopped.set(requestId, text)
+  const text = joined(held.get(message) ?? [])
+  recovered.set(requestId, { message, text })
 
   return text
 }
@@ -138,6 +153,32 @@ const bashLines = (output: unknown): string[] | null => {
     .filter(Boolean)
 }
 
+type Ui = Elements[RenderSurface]
+
+// The line down the left: a column of glyphs pinned to the top and bottom
+// of the Box it is placed in, so every line gets one; the rows past its
+// height are clipped. Placed after what Claude Code drew, so it paints over
+// the ⏺, ❯ or ✽ in the first column.
+const edge = ({ Box, Text }: Ui, color: string) => (
+  <Box
+    position="absolute"
+    top={OPENING_ROWS}
+    bottom={0}
+    left={0}
+    width={1}
+    overflow="hidden"
+  >
+    <Text color={color}>{BAR}</Text>
+  </Box>
+)
+
+// The line along the bottom, clipped at the pane's edge.
+const floor = ({ Box, Text }: Ui, color: string) => (
+  <Box height={1} overflow="hidden">
+    <Text color={color}>└{FLOOR}</Text>
+  </Box>
+)
+
 export const register: Register = (on, options) => {
   const {
     prose: PROSE,
@@ -151,7 +192,7 @@ export const register: Register = (on, options) => {
   // While a reply is written, Claude Code draws it its own way, with a ⏺ and
   // no lines, and hands it to the hook below only once it is complete, so it
   // jumped. Hold every chunk back and show the whole reply with the last
-  // one, so it is drawn once. Beneath this, the timestamps plugin puts the
+  // one, so it is drawn once. Beneath this, a timestamps plugin may put the
   // time on the first chunk.
   on('classic.MessageDisplay', async ($, e, next) => {
     const chunks = held.get(e.message_id) ?? []
@@ -162,22 +203,33 @@ export const register: Register = (on, options) => {
       result => result.displayContent ?? e.delta,
       () => e.delta,
     )
-    const result = await pending
+    // The reply leaves with its last chunk, even when a hook beneath fails.
+    const result = await pending.finally(() => {
+      if (e.final) {
+        held.delete(e.message_id)
+      }
+    })
 
     if (!e.final) {
       return { ...result, displayContent: '' }
     }
 
-    held.delete(e.message_id)
-
     return { ...result, displayContent: await joined(chunks) }
   })
 
-  // A reply stopped with Esc stays held, as it gets no last chunk. Once its
-  // drawing has taken the text, drop it when the next turn starts, so a
-  // reply stopped before any text is never drawn with the old one's.
+  // Between turns, no reply is being written. A reply still held got no
+  // last chunk, as it was stopped with Esc: keep the text found for its
+  // drawing. Drop the rest, so a reply stopped before any text is never
+  // drawn with an old one's.
   on('turn.start', ($, e, next) => {
     if (e.agentId === undefined) {
+      for (const [requestId, { message, text }] of recovered) {
+        if (held.has(message)) {
+          stopped.set(requestId, text)
+        }
+      }
+
+      recovered.clear()
       held.clear()
     }
 
@@ -189,7 +241,8 @@ export const register: Register = (on, options) => {
   // time at its right end. No top line: whatever is above, such as your
   // message's bottom line, closes it off.
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
-    const { Box, Text } = $.ui.resolve(e)
+    const ui = $.ui.resolve(e)
+    const { Box, Text } = ui
 
     // The text Claude wrote between tool calls, collapsed to one row: the
     // line alone, over its ⏺, with no bottom line.
@@ -197,18 +250,9 @@ export const register: Register = (on, options) => {
       const drawn = await next(e)
 
       return (
-        <Box flexDirection="column" marginTop={-1}>
+        <Box flexDirection="column" marginTop={-OPENING_ROWS}>
           {drawn}
-          <Box
-            position="absolute"
-            top={1}
-            bottom={0}
-            left={0}
-            width={1}
-            overflow="hidden"
-          >
-            <Text color={PROSE}>{BAR}</Text>
-          </Box>
+          {edge(ui, PROSE)}
         </Box>
       )
     }
@@ -222,24 +266,11 @@ export const register: Register = (on, options) => {
 
     return (
       <Box flexDirection="column">
-        {/* Pulled up over the blank line the engine's drawing opens with,
+        {/* Pulled up over the blank row the engine's drawing opens with,
             so the text starts on the row after whatever is above it. */}
-        <Box flexDirection="column" marginTop={-1}>
+        <Box flexDirection="column" marginTop={-OPENING_ROWS}>
           {drawn}
-          {/* A column of glyphs pinned to the block's top and bottom, so
-              every line gets one; the rows past its height are clipped.
-              Drawn after the text, so it paints over the engine's ⏺ in the
-              first column, as your messages' line does their ❯. */}
-          <Box
-            position="absolute"
-            top={1}
-            bottom={0}
-            left={0}
-            width={1}
-            overflow="hidden"
-          >
-            <Text color={PROSE}>{BAR}</Text>
-          </Box>
+          {edge(ui, PROSE)}
         </Box>
         {/* The line fills what the time leaves: in a Box of its own, so it
             breaks at that Box's end rather than moving below, and is
@@ -266,7 +297,8 @@ export const register: Register = (on, options) => {
   // Your own messages: a line down the left and along the bottom, so they
   // stand out from Claude's replies.
   on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
-    const { Box, Text } = $.ui.resolve(e)
+    const ui = $.ui.resolve(e)
+    const { Box } = ui
     const drawn = await next(e)
 
     // Anything else: as the engine draws it, with a blank row after, as a
@@ -280,50 +312,26 @@ export const register: Register = (on, options) => {
       return (
         <Box flexDirection="column" marginBottom={1}>
           {drawn}
-          {mark ? (
-            <Box
-              position="absolute"
-              top={1}
-              bottom={0}
-              left={0}
-              width={1}
-              overflow="hidden"
-            >
-              <Text color={mark}>{BAR}</Text>
-            </Box>
-          ) : null}
+          {mark ? edge(ui, mark) : null}
         </Box>
       )
     }
 
+    // The line down the left replaces the engine's ❯.
     return (
       <Box flexDirection="column">
         <Box flexDirection="column">
           {drawn}
-          {/* Drawn after the row, so it paints over the engine's ❯ in the
-              first column; the border replaces it. Starts below the blank
-              line the engine's drawing opens with. */}
-          <Box
-            position="absolute"
-            top={1}
-            bottom={0}
-            left={0}
-            width={1}
-            overflow="hidden"
-          >
-            <Text color={PROMPT}>{BAR}</Text>
-          </Box>
+          {edge(ui, PROMPT)}
         </Box>
-        <Box height={1} overflow="hidden">
-          <Text color={PROMPT}>└{FLOOR}</Text>
-        </Box>
+        {floor(ui, PROMPT)}
       </Box>
     )
   })
 
   // The line that animates while a turn runs ("Mustering… (12s)"), and the
   // one left in its place when the turn ends ("Worked for 12s"): framed like
-  // a reply, in yellow, the line painting over their ✽.
+  // your messages, in yellow, the line painting over their ✽.
   on(
     'ui.render',
     { component: ['Spinner', 'TurnDuration'] },
@@ -332,28 +340,17 @@ export const register: Register = (on, options) => {
         return next(e)
       }
 
-      const { Box, Text } = $.ui.resolve(e)
+      const ui = $.ui.resolve(e)
+      const { Box } = ui
       const drawn = await next(e)
 
       return (
         <Box flexDirection="column">
           <Box flexDirection="column">
             {drawn}
-            {/* Starts below the blank line the engine's drawing opens with. */}
-            <Box
-              position="absolute"
-              top={1}
-              bottom={0}
-              left={0}
-              width={1}
-              overflow="hidden"
-            >
-              <Text color={SPINNER}>{BAR}</Text>
-            </Box>
+            {edge(ui, SPINNER)}
           </Box>
-          <Box height={1} overflow="hidden">
-            <Text color={SPINNER}>└{FLOOR}</Text>
-          </Box>
+          {floor(ui, SPINNER)}
         </Box>
       )
     },
@@ -403,7 +400,7 @@ export const register: Register = (on, options) => {
       <Box flexDirection="column" paddingLeft={4} marginBottom={1}>
         {shown.map((line, i) => (
           <Text key={String(i)} color={TOOL}>
-            {oneLine(line, 120)}
+            {oneLine(line, MAX_RESULT_WIDTH)}
           </Text>
         ))}
         {hidden > 0 ? <Text color={TOOL}>… +{hidden} lines</Text> : null}

@@ -1,0 +1,370 @@
+import type { On } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+
+// Run with `claude plugin test .` from the repo's root.
+//
+// Nothing sits beneath the mod in a test: the hooks registered here stand
+// for Claude Code. The mod keeps held replies in module state, which may
+// last from one test to the next, so every test uses ids of its own.
+
+const PLUGIN = 'readable-transcript'
+
+type Display = (
+  $: unknown,
+  e: { index: number; delta: string },
+) => Promise<{ displayContent?: string }> | { displayContent?: string }
+
+// Claude Code's own drawing of a reply or message: its text, marked, so a
+// test can find it among the mod's lines. Beneath the mod's hold-back, by
+// default, nothing rewrites a reply's chunks.
+const engine = (on: On, display: Display = () => ({})): void => {
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    const props = e.props as { text?: unknown }
+
+    return <Text>{`engine:${String(props.text ?? '')}`}</Text>
+  })
+  on('classic.MessageDisplay', display)
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+}
+
+const chunk = (message: string, index: number, delta: string, final = false) => ({
+  turn_id: 't',
+  message_id: message,
+  index,
+  final,
+  delta,
+})
+
+type Found = { text: string; props: Record<string, unknown> } | undefined
+
+type Drawing = {
+  find: (query: { type?: string; text?: string | RegExp }) => Promise<Found>
+  findAll: (query: { type?: string; text?: string | RegExp }) => Promise<NonNullable<Found>[]>
+  unmount: () => Promise<void>
+}
+
+// What Claude Code passed to its own drawing, once the mod was done with it.
+const shown = async (ui: Drawing): Promise<string | undefined> =>
+  (await ui.find({ type: 'Text', text: /^engine:/ }))?.text.slice('engine:'.length)
+
+const bar = async (ui: Drawing): Promise<unknown> =>
+  (await ui.find({ type: 'Text', text: /^│/ }))?.props.color
+
+const floor = async (ui: Drawing): Promise<unknown> =>
+  (await ui.find({ type: 'Text', text: /^└─/ }))?.props.color
+
+test('a reply gets a line down the left and along the bottom', async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'AssistantMessage',
+    requestId: 'frame',
+    props: { text: 'Hello', isFirstOfReply: true },
+  })
+
+  expect(await shown(ui)).toBe('Hello')
+  expect(await bar(ui)).toBe('#c895bf')
+  expect(await floor(ui)).toBe('#c895bf')
+  await ui.unmount()
+})
+
+test('a colour set in the options is used', { options: { prose: 'ansi256(19)' } }, async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'AssistantMessage',
+    requestId: 'option',
+    props: { text: 'Hello', isFirstOfReply: true },
+  })
+
+  expect(await bar(ui)).toBe('ansi256(19)')
+  await ui.unmount()
+})
+
+test('a value that is not a colour falls back to the default', { options: { prose: 'not a colour!' } }, async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'AssistantMessage',
+    requestId: 'fallback',
+    props: { text: 'Hello', isFirstOfReply: true },
+  })
+
+  expect(await bar(ui)).toBe('#c895bf')
+  await ui.unmount()
+})
+
+test('a summary row gets the line alone', async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'AssistantMessage',
+    requestId: 'summary',
+    props: { text: 'Checked 3 files', isFirstOfReply: false, isSummary: true },
+  })
+
+  expect(await bar(ui)).toBe('#c895bf')
+  expect(await floor(ui)).toBeUndefined()
+  await ui.unmount()
+})
+
+test('a timestamp moves from the text to the bottom line', async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'AssistantMessage',
+    requestId: 'stamp',
+    props: { text: '\u001b[2m[12:34:56]\u001b[0m Hello', isFirstOfReply: true },
+  })
+
+  expect(await shown(ui)).toBe('Hello')
+  expect((await ui.find({ type: 'Text', text: '12:34:56' }))?.text).toBe('12:34:56')
+  await ui.unmount()
+})
+
+test('colour codes and control characters are taken out of a reply', async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'AssistantMessage',
+    requestId: 'control',
+    props: { text: 'a\u001b[31mred\u001b[0m\u0007b\tc', isFirstOfReply: true },
+  })
+
+  expect(await shown(ui)).toBe('aredb\tc')
+  await ui.unmount()
+})
+
+test('your message gets its own colour of frame', async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'UserMessage',
+    requestId: 'mine',
+    props: { text: 'hi', origin: { kind: 'composer' }, isExpanded: false },
+  })
+
+  expect(await shown(ui)).toBe('hi')
+  expect(await bar(ui)).toBe('#88c0d0')
+  expect(await floor(ui)).toBe('#88c0d0')
+  await ui.unmount()
+})
+
+test("a background task's notice gets a green or red line, and nothing else does", async ($, on) => {
+  engine(on)
+  const cases = [
+    { status: 'completed', colour: '#a3be8c' },
+    { status: 'failed', colour: '#bf616a' },
+    { status: 'killed', colour: '#bf616a' },
+    { status: undefined, colour: undefined },
+  ]
+
+  for (const { status, colour } of cases) {
+    const ui = await $.ui.mount({
+      plugin: PLUGIN,
+      surface: 'terminal',
+      component: 'UserMessage',
+      requestId: `task-${String(status)}`,
+      props: {
+        text: 'done',
+        origin: { kind: 'sdk' },
+        isExpanded: false,
+        ...(status ? { task: { status } } : {}),
+      },
+    })
+
+    expect(await bar(ui), String(status)).toBe(colour)
+    expect(await floor(ui), String(status)).toBeUndefined()
+    await ui.unmount()
+  }
+})
+
+test('a tool call is one grey row, red when it failed', async ($, on) => {
+  engine(on)
+  const row = async (props: { isRunning?: boolean; isErrored?: boolean; command?: string }) => {
+    const ui = await $.ui.mount({
+      plugin: PLUGIN,
+      surface: 'terminal',
+      component: 'ToolUse',
+      requestId: `tool-${JSON.stringify(props)}`,
+      props: {
+        tool_use_id: 'toolu_1',
+        tool: 'Bash',
+        input: { command: props.command ?? 'npm   test\n' },
+        isRunning: props.isRunning ?? false,
+        isErrored: props.isErrored ?? false,
+        isInterrupted: false,
+      },
+    })
+    const text = await ui.find({ type: 'Text' })
+    await ui.unmount()
+
+    return { text: text?.text, colour: text?.props.color }
+  }
+
+  expect(await row({})).toEqual({ text: 'Bash(npm test)', colour: '#616d85' })
+  expect(await row({ isRunning: true })).toEqual({ text: 'Bash(npm test) …', colour: '#616d85' })
+  expect(await row({ isErrored: true })).toEqual({ text: 'Bash(npm test)', colour: '#bf616a' })
+
+  const long = await row({ command: 'x'.repeat(150) })
+  expect(long.text).toBe(`Bash(${'x'.repeat(99)}…)`)
+})
+
+test('Bash output shows its first 3 lines, then a count of the rest', async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'ToolResult',
+    requestId: 'bash',
+    props: {
+      tool_use_id: 'toolu_2',
+      tool: 'Bash',
+      output: { stdout: 'one\n\ntwo\nthree\nfour\n', stderr: 'oops' },
+      isErrored: false,
+    },
+  })
+  const lines = await ui.findAll({ type: 'Text' })
+
+  expect(lines.map(line => line.text)).toEqual(['one', 'two', 'three', '… +2 lines'])
+  expect(lines.every(line => line.props.color === '#616d85')).toBe(true)
+  await ui.unmount()
+})
+
+test("a reply's chunks are held back, then shown whole with the last", async ($, on) => {
+  engine(on)
+  const first = await $.classic.MessageDisplay(chunk('hold', 0, 'one\n'))
+  const last = await $.classic.MessageDisplay(chunk('hold', 1, 'two', true))
+
+  expect(first.displayContent).toBe('')
+  expect(last.displayContent).toBe('one\ntwo')
+})
+
+test('chunks that settle out of order are joined in order', async ($, on) => {
+  let release = (): void => {}
+  const gate = new Promise<void>(resolve => {
+    release = resolve
+  })
+
+  // Beneath the mod, a hook that rewrites each chunk, slowest on the first.
+  engine(on, async (_, e) => {
+    if (e.index === 0) {
+      await gate
+    }
+
+    return { displayContent: e.delta.toUpperCase() }
+  })
+
+  const first = $.classic.MessageDisplay(chunk('order', 0, 'one\n'))
+  const last = $.classic.MessageDisplay(chunk('order', 1, 'two', true))
+  release()
+
+  expect((await last).displayContent).toBe('ONE\nTWO')
+  expect((await first).displayContent).toBe('')
+})
+
+test('a reply stopped with Esc keeps what was written, and only that reply', async ($, on) => {
+  engine(on)
+  await $.turn.start({ text: 'go', turnId: 'esc-1' })
+  await $.classic.MessageDisplay(chunk('esc', 0, 'partial\n'))
+
+  const stopped = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'AssistantMessage',
+    requestId: 'esc-reply',
+    props: { text: '', isFirstOfReply: true },
+  })
+  expect(await shown(stopped)).toBe('partial\n')
+  await stopped.unmount()
+
+  // The next turn's reply, stopped before any text: not the old one's.
+  await $.turn.start({ text: 'again', turnId: 'esc-2' })
+  const next = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'AssistantMessage',
+    requestId: 'esc-next',
+    props: { text: '', isFirstOfReply: true },
+  })
+  expect(await shown(next)).toBe('')
+  await next.unmount()
+
+  // The stopped reply drawn again keeps its text.
+  const again = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'AssistantMessage',
+    requestId: 'esc-reply',
+    props: { text: '', isFirstOfReply: true },
+  })
+  expect(await shown(again)).toBe('partial\n')
+  await again.unmount()
+})
+
+test('a reply whose last chunk failed is not recovered into the next', async ($, on) => {
+  // Beneath the mod, a hook that fails on the last chunk.
+  engine(on, (_, e) => {
+    if (e.index === 1) {
+      throw new Error('beneath')
+    }
+
+    return {}
+  })
+  await $.turn.start({ text: 'go', turnId: 'fail-1' })
+  await $.classic.MessageDisplay(chunk('fail', 0, 'kept\n'))
+  await $.classic.MessageDisplay(chunk('fail', 1, 'end', true)).catch(() => undefined)
+
+  // A reply drawn empty in the same turn, as one stopped before any text.
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'AssistantMessage',
+    requestId: 'fail-next',
+    props: { text: '', isFirstOfReply: true },
+  })
+  expect(await shown(ui)).toBe('')
+  await ui.unmount()
+})
+
+test("a finished reply's copy is dropped when the next turn starts; a stopped one's is kept", async ($, on) => {
+  engine(on)
+  const draw = async (requestId: string): Promise<string | undefined> => {
+    const ui = await $.ui.mount({
+      plugin: PLUGIN,
+      surface: 'terminal',
+      component: 'AssistantMessage',
+      requestId,
+      props: { text: '', isFirstOfReply: true },
+    })
+    const text = await shown(ui)
+    await ui.unmount()
+
+    return text
+  }
+
+  await $.turn.start({ text: 'go', turnId: 'prune-1' })
+  // A finished reply: Claude Code draws it empty just before its last chunk.
+  await $.classic.MessageDisplay(chunk('prune-done', 0, 'done\n'))
+  expect(await draw('prune-done')).toBe('done\n')
+  await $.classic.MessageDisplay(chunk('prune-done', 1, 'end', true))
+  // A reply stopped with Esc: no last chunk.
+  await $.classic.MessageDisplay(chunk('prune-esc', 0, 'stopped\n'))
+  expect(await draw('prune-esc')).toBe('stopped\n')
+
+  await $.turn.start({ text: 'again', turnId: 'prune-2' })
+  expect(await draw('prune-done')).toBe('')
+  expect(await draw('prune-esc')).toBe('stopped\n')
+
+  // Still kept turns later.
+  await $.turn.start({ text: 'more', turnId: 'prune-3' })
+  expect(await draw('prune-esc')).toBe('stopped\n')
+})
