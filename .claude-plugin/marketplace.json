@@ -1,0 +1,13 @@
+{
+  "name": "readable-transcript",
+  "owner": {
+    "name": "Paul Alden"
+  },
+  "description": "readable-transcript: a Claude Code mod that frames replies and quiets tool rows.",
+  "plugins": [
+    {
+      "name": "readable-transcript",
+      "source": "./"
+    }
+  ]
+}

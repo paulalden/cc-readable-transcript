@@ -1,0 +1,47 @@
+{
+  "name": "readable-transcript",
+  "version": "0.2.0",
+  "description": "Frames Claude's replies, your messages and the spinner with thin coloured lines, and draws tool calls as quiet one-line rows, so replies stand out from tool noise.",
+  "author": {
+    "name": "Paul Alden"
+  },
+  "license": "MIT",
+  "userConfig": {
+    "prose": {
+      "type": "string",
+      "title": "Reply colour",
+      "description": "The line framing Claude's replies. A hex code, a colour name or ansi256(N).",
+      "default": "#c895bf"
+    },
+    "prompt": {
+      "type": "string",
+      "title": "Your messages' colour",
+      "description": "The line framing your own messages. A hex code, a colour name or ansi256(N).",
+      "default": "#88c0d0"
+    },
+    "tool": {
+      "type": "string",
+      "title": "Tool row colour",
+      "description": "Tool calls and Bash output. A hex code, a colour name or ansi256(N).",
+      "default": "#616d85"
+    },
+    "spinner": {
+      "type": "string",
+      "title": "Spinner colour",
+      "description": "The line framing the spinner and the line left when a turn ends. A hex code, a colour name or ansi256(N).",
+      "default": "#ebcb8b"
+    },
+    "done": {
+      "type": "string",
+      "title": "Finished task colour",
+      "description": "The line on a background task's notice when the task finished. A hex code, a colour name or ansi256(N).",
+      "default": "#a3be8c"
+    },
+    "error": {
+      "type": "string",
+      "title": "Error colour",
+      "description": "Failed tool calls, and the line on a background task's notice when it failed or was stopped. A hex code, a colour name or ansi256(N).",
+      "default": "#bf616a"
+    }
+  }
+}
