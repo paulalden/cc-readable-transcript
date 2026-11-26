@@ -76,19 +76,70 @@ That saves it in `~/.claude/settings.json`:
 
 Restart Claude Code to apply it.
 
-### Exact colours under tmux
+## Theme
 
-Under tmux, Claude Code draws with 256 colours, so a hex code shows as the
-nearest of them. For the exact colour, set one of your terminal's palette
-entries to it and use `ansi256(N)`. In Kitty:
+The plugin also brings a Claude theme, Nord, which the screenshots use:
+
+- **Your messages:** a grey background and dimmer text.
+- **Diffs:** GitHub's dark tints, softer than the default red and green.
+- **Permission prompts:** Nord yellow.
+
+Pick it in `/theme`, or in `~/.claude/settings.json`:
+
+```json
+{ "theme": "custom:readable-transcript:nord" }
+```
+
+## Under tmux
+
+Under tmux, Claude Code draws with 256 colours and rounds each hex code to
+the nearest step of that palette. Dark tints suffer most: with the `nord`
+theme, added and removed diff lines both turn the same grey.
+
+For exact colours, point spare entries of your terminal's palette at them
+and use `ansi256(N)`. The `nord-kitty` theme does this with entries 17 to
+29. In Kitty:
 
 ```
 # kitty.conf
+color17 #333a47
+color18 #929cb0
 color19 #c895bf
+color20 #88c0d0
+color21 #616d85
+color23 #2e4440
+color24 #4c3841
+color25 #2e5f41
+color26 #7f4044
+color27 #ebcb8b
+color28 #a3be8c
+color29 #bf616a
+# Optional: inline code, which a Claude theme can't set.
+color153 #ebcb8b
 ```
 
-Then set `prose` to `ansi256(19)`. Pick entries nothing else you use draws
-with.
+Then in `~/.claude/settings.json`:
+
+```json
+{
+  "theme": "custom:readable-transcript:nord-kitty",
+  "pluginConfigs": {
+    "readable-transcript@readable-transcript": {
+      "options": {
+        "prose": "ansi256(19)",
+        "prompt": "ansi256(20)",
+        "tool": "ansi256(21)",
+        "spinner": "ansi256(27)",
+        "done": "ansi256(28)",
+        "error": "ansi256(29)"
+      }
+    }
+  }
+}
+```
+
+Anything else that draws with those palette entries changes too. Few
+programs use them.
 
 ## Times on replies
 

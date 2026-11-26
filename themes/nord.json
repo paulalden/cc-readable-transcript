@@ -1,0 +1,13 @@
+{
+  "name": "Nord",
+  "base": "dark",
+  "overrides": {
+    "permission": "#ebcb8b",
+    "userMessageBackground": "#333a47",
+    "text": "#929cb0",
+    "diffAdded": "#2e4440",
+    "diffRemoved": "#4c3841",
+    "diffAddedWord": "#2e5f41",
+    "diffRemovedWord": "#7f4044"
+  }
+}
