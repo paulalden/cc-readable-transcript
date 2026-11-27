@@ -10,7 +10,8 @@ frame, and tool calls shrink to quiet one-line rows.
 
 - **Claude's replies:** a line down the left and along the bottom.
 - **Your messages:** the same frame, in another colour.
-- **The spinner:** framed in yellow while a turn runs.
+- **The spinner:** framed in yellow, on the tool rows' faint yellow tint,
+  while a turn runs.
 - **The "Worked for 12s" line after it:** framed in green, on a faint green
   tint.
 - **Tool calls:** one grey row each, such as `Bash(npm test)`, with a yellow
@@ -65,6 +66,7 @@ defaults are from [Nord](https://www.nordtheme.com).
 | `toolLine`          | the line down the left of tool rows and their output | `#ebcb8b` |
 | `toolBackground`    | the tint behind tool rows and Bash output            | `#343942` |
 | `spinner`           | the frame around the spinner                         | `#ebcb8b` |
+| `spinnerBackground` | the tint behind the spinner                          | `#343942` |
 | `turnEnd`           | the frame around the "Worked for 12s" line           | `#a3be8c` |
 | `turnEndBackground` | the tint behind the "Worked for 12s" line            | `#323842` |
 | `done`              | a finished background task's line                    | `#a3be8c` |
@@ -90,8 +92,8 @@ That saves it in `~/.claude/settings.json`:
 
 Restart Claude Code to apply it.
 
-Under tmux, `toolBackground` and `turnEndBackground` left at their defaults
-become the grey Claude Code puts behind your messages: the 256 colours tmux
+Under tmux, `toolBackground`, `spinnerBackground` and `turnEndBackground`
+left at their defaults become the grey Claude Code puts behind your messages: the 256 colours tmux
 gets have no faint yellow or green.
 
 ## Light terminals
@@ -106,7 +108,7 @@ light one:
   shade of its own.
 
 ```
-echo '{"prose":"ansi256(5)","prompt":"ansi256(4)","tool":"ansi256(8)","toolLine":"ansi256(3)","toolBackground":"ansi256(7)","spinner":"ansi256(3)","turnEnd":"ansi256(2)","turnEndBackground":"ansi256(7)","done":"ansi256(2)","error":"ansi256(1)"}' \
+echo '{"prose":"ansi256(5)","prompt":"ansi256(4)","tool":"ansi256(8)","toolLine":"ansi256(3)","toolBackground":"ansi256(7)","spinner":"ansi256(3)","spinnerBackground":"ansi256(7)","turnEnd":"ansi256(2)","turnEndBackground":"ansi256(7)","done":"ansi256(2)","error":"ansi256(1)"}' \
   | claude plugin configure cc-readable-transcript@cc-readable-transcript --values-stdin
 ```
 
@@ -170,6 +172,7 @@ Then in `~/.claude/settings.json`:
         "toolLine": "ansi256(27)",
         "toolBackground": "ansi256(30)",
         "spinner": "ansi256(27)",
+        "spinnerBackground": "ansi256(30)",
         "turnEnd": "ansi256(28)",
         "turnEndBackground": "ansi256(31)",
         "done": "ansi256(28)",

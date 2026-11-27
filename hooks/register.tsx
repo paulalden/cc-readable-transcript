@@ -20,6 +20,8 @@ const DEFAULTS = {
   toolLine: '#ebcb8b',
   toolBackground: '#343942',
   spinner: '#ebcb8b',
+  // Behind the spinner: the tool rows' tint, as it runs while they do.
+  spinnerBackground: '#343942',
   // The line left when a turn ends: green, as the turn is done, and apart
   // from the yellow of tool rows.
   turnEnd: '#a3be8c',
@@ -37,18 +39,20 @@ type Colours = typeof DEFAULTS
 // the grey Claude Code puts behind your messages instead.
 const TINT_UNDER_TMUX = 'ansi256(237)'
 
+// `seen` keeps the answer, so the spinner, drawn again and again, asks once.
 async function tintFor(
   $: { env: { get: (name: string) => Promise<string | undefined> } },
   configured: string,
   standard: string,
+  seen: { tmux?: Promise<boolean> },
 ): Promise<string> {
   if (configured !== standard) {
     return configured
   }
 
-  const tmux = await $.env.get('TMUX').catch(() => undefined)
+  seen.tmux ??= $.env.get('TMUX').then(Boolean, () => false)
 
-  return tmux ? TINT_UNDER_TMUX : configured
+  return (await seen.tmux) ? TINT_UNDER_TMUX : configured
 }
 
 const COLOUR = /^(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3}|[a-zA-Z]+|ansi256\(\d{1,3}\))$/
@@ -225,11 +229,15 @@ export const register: Register = (on, options) => {
     toolLine: TOOL_LINE,
     toolBackground: TOOL_BACKGROUND,
     spinner: SPINNER,
+    spinnerBackground: SPINNER_BACKGROUND,
     turnEnd: TURN_END,
     turnEndBackground: TURN_END_BACKGROUND,
     done: DONE,
     error: ERROR,
   } = colours(options)
+
+  // Whether Claude Code is drawing under tmux, once asked.
+  const seen: { tmux?: Promise<boolean> } = {}
 
   // While a reply is written, Claude Code draws it its own way, with a ⏺ and
   // no lines, and hands it to the hook below only once it is complete, so it
@@ -376,8 +384,9 @@ export const register: Register = (on, options) => {
   // 12s"), in green: framed like your messages, the line painting over
   // their ✽.
   //
-  // The one left when a turn ends sits on a green tint, its line down the
-  // left too. The bottom line sits below the tint, as under your messages.
+  // Each sits on a tint, its line down the left too: the spinner on the tool
+  // rows' yellow one, the line left when a turn ends on a green one. The
+  // bottom line sits below the tint, as under your messages.
   on(
     'ui.render',
     { component: ['Spinner', 'TurnDuration'] },
@@ -389,45 +398,35 @@ export const register: Register = (on, options) => {
       const ui = $.ui.resolve(e)
       const { Box, Text } = ui
       const drawn = await next(e)
+      const ended = e.component === 'TurnDuration'
+      const color = ended ? TURN_END : SPINNER
+      const background = await tintFor(
+        $,
+        ended ? TURN_END_BACKGROUND : SPINNER_BACKGROUND,
+        ended ? DEFAULTS.turnEndBackground : DEFAULTS.spinnerBackground,
+        seen,
+      )
 
-      if (e.component === 'TurnDuration') {
-        const background = await tintFor(
-          $,
-          TURN_END_BACKGROUND,
-          DEFAULTS.turnEndBackground,
-        )
-
-        // Claude Code's own line takes the tint of the Box it is in, its
-        // opening blank row too: a row of spaces drawn over that row, outside
-        // the tint, clears it.
-        return (
-          <Box flexDirection="column">
-            <Box flexDirection="column" backgroundColor={background}>
-              {drawn}
-              {edge(ui, TURN_END, OPENING_ROWS, background)}
-            </Box>
-            {floor(ui, TURN_END)}
-            <Box
-              position="absolute"
-              top={0}
-              left={0}
-              right={0}
-              height={OPENING_ROWS}
-              overflow="hidden"
-            >
-              <Text>{' '.repeat(MAX_COLUMNS)}</Text>
-            </Box>
-          </Box>
-        )
-      }
-
+      // Claude Code's own line takes the tint of the Box it is in, its
+      // opening blank row too: a row of spaces drawn over that row, outside
+      // the tint, clears it.
       return (
         <Box flexDirection="column">
-          <Box flexDirection="column">
+          <Box flexDirection="column" backgroundColor={background}>
             {drawn}
-            {edge(ui, SPINNER)}
+            {edge(ui, color, OPENING_ROWS, background)}
           </Box>
-          {floor(ui, SPINNER)}
+          {floor(ui, color)}
+          <Box
+            position="absolute"
+            top={0}
+            left={0}
+            right={0}
+            height={OPENING_ROWS}
+            overflow="hidden"
+          >
+            <Text>{' '.repeat(MAX_COLUMNS)}</Text>
+          </Box>
         </Box>
       )
     },
@@ -441,7 +440,7 @@ export const register: Register = (on, options) => {
       return next(e)
     }
 
-    const tint = await tintFor($, TOOL_BACKGROUND, DEFAULTS.toolBackground)
+    const tint = await tintFor($, TOOL_BACKGROUND, DEFAULTS.toolBackground, seen)
 
     const ui = $.ui.resolve(e)
     const { Box, Text } = ui
@@ -485,7 +484,7 @@ export const register: Register = (on, options) => {
 
     const shown = lines.slice(0, MAX_RESULT_LINES)
     const hidden = lines.length - shown.length
-    const tint = await tintFor($, TOOL_BACKGROUND, DEFAULTS.toolBackground)
+    const tint = await tintFor($, TOOL_BACKGROUND, DEFAULTS.toolBackground, seen)
     const row = (key: string, text: string) => (
       <Text key={key} color={TOOL} backgroundColor={tint}>
         {text}

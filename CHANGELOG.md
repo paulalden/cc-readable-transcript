@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0 (2026-11-27)
+
+- **The spinner:** sits on the tool rows' faint yellow tint while a turn
+  runs, its line down the left too; the bottom line below the tint. A new
+  option, `spinnerBackground`.
+
 ## 0.7.0 (2026-11-27)
 
 - **Renamed** from `readable-transcript` to `cc-readable-transcript`, the

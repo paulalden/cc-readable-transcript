@@ -478,6 +478,6 @@ test('the line left when a turn ends is framed in green, on a green tint above i
   })
 
   expect(await bar(spinner)).toBe('#ebcb8b')
-  expect(await tint(spinner)).toBeUndefined()
+  expect(await tint(spinner)).toBe('#343942')
   await spinner.unmount()
 })
