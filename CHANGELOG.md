@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 (2026-11-27)
+
+- **Tool rows:** a yellow line down the left of tool calls and their output,
+  and a faint yellow tint behind tool calls and Bash output. Two new options,
+  `toolLine` and `toolBackground`.
+- **Under tmux:** the tint left at its default is the grey behind your
+  messages, as tmux's 256 colours have no faint yellow.
+
 ## 0.4.0 (2026-11-26)
 
 - **Tests:** `claude plugin test .` runs `tests/register.test.tsx`.

@@ -14,12 +14,35 @@ const DEFAULTS = {
   prose: '#c895bf',
   prompt: '#88c0d0',
   tool: '#616d85',
+  // Tool calls and their output also get a line down the left, and a tint
+  // behind them: 3% of Nord yellow over Nord's background, as faint a lift
+  // as the theme's tint behind your messages.
+  toolLine: '#ebcb8b',
+  toolBackground: '#343942',
   spinner: '#ebcb8b',
   done: '#a3be8c',
   error: '#bf616a',
 }
 
 type Colours = typeof DEFAULTS
+
+// Under tmux, Claude Code draws with 256 colours, and the nearest of them to
+// the default tool tint is a light grey. There, left at its default, the
+// tint is the grey Claude Code puts behind your messages instead.
+const TOOL_BACKGROUND_UNDER_TMUX = 'ansi256(237)'
+
+async function toolTint(
+  $: { env: { get: (name: string) => Promise<string | undefined> } },
+  configured: string,
+): Promise<string> {
+  if (configured !== DEFAULTS.toolBackground) {
+    return configured
+  }
+
+  const tmux = await $.env.get('TMUX').catch(() => undefined)
+
+  return tmux ? TOOL_BACKGROUND_UNDER_TMUX : configured
+}
 
 const COLOUR = /^(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3}|[a-zA-Z]+|ansi256\(\d{1,3}\))$/
 
@@ -158,11 +181,12 @@ type Ui = Elements[RenderSurface]
 // The line down the left: a column of glyphs pinned to the top and bottom
 // of the Box it is placed in, so every line gets one; the rows past its
 // height are clipped. Placed after what Claude Code drew, so it paints over
-// the ⏺, ❯ or ✽ in the first column.
-const edge = ({ Box, Text }: Ui, color: string) => (
+// the ⏺, ❯ or ✽ in the first column. It starts below the blank row a
+// drawing opens with, or at the top of one that has none.
+const edge = ({ Box, Text }: Ui, color: string, top = OPENING_ROWS) => (
   <Box
     position="absolute"
-    top={OPENING_ROWS}
+    top={top}
     bottom={0}
     left={0}
     width={1}
@@ -184,6 +208,8 @@ export const register: Register = (on, options) => {
     prose: PROSE,
     prompt: PROMPT,
     tool: TOOL,
+    toolLine: TOOL_LINE,
+    toolBackground: TOOL_BACKGROUND,
     spinner: SPINNER,
     done: DONE,
     error: ERROR,
@@ -357,70 +383,102 @@ export const register: Register = (on, options) => {
   )
 
   // Tool calls: one quiet grey line, 2 columns in where the engine's ⏺ was,
-  // in line with grouped rows ("Read 2 files") and reply text. ctrl+o still
-  // shows the full row.
-  on('ui.render', { component: 'ToolUse' }, ($, e, next) => {
+  // in line with grouped rows ("Read 2 files") and reply text, on the tint,
+  // with the line down the left. ctrl+o still shows the full row.
+  on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
     if (e.props.isExpanded) {
       return next(e)
     }
 
-    const { Box, Text } = $.ui.resolve(e)
+    const tint = await toolTint($, TOOL_BACKGROUND)
+
+    const ui = $.ui.resolve(e)
+    const { Box, Text } = ui
     const { tool, isRunning, isErrored, isInterrupted } = e.props
     const color = isErrored || isInterrupted ? ERROR : TOOL
     const suffix = isRunning ? ' …' : isInterrupted ? ' (interrupted)' : ''
 
+    // The Text carries the tint too: a Box's tint fills only the cells nothing
+    // is drawn in.
     return (
-      <Box paddingLeft={2}>
-        <Text color={color}>
-          {tool}({summary(e.props.input)}){suffix}
-        </Text>
+      <Box flexDirection="column">
+        <Box paddingLeft={2} backgroundColor={tint}>
+          <Text color={color} backgroundColor={tint}>
+            {tool}({summary(e.props.input)}){suffix}
+          </Text>
+        </Box>
+        {edge(ui, TOOL_LINE, 0)}
       </Box>
     )
   })
 
   // Tool output, with a blank row after it, as a reply starts on the row
-  // after whatever is above it. Bash output: the first few lines in grey.
-  // Other tools draw as usual.
+  // after whatever is above it, and the tool's line down the left. Bash
+  // output: the first few lines in grey, on the tint. Other tools draw as
+  // usual: Claude Code paints its own rows, so they take no tint.
   on('ui.render', { component: 'ToolResult' }, async ($, e, next) => {
-    const { Box, Text } = $.ui.resolve(e)
+    const ui = $.ui.resolve(e)
+    const { Box, Text } = ui
     const lines = e.props.tool === 'Bash' ? bashLines(e.props.output) : null
 
     if (lines === null) {
       return (
         <Box flexDirection="column" marginBottom={1}>
-          {await next(e)}
+          <Box flexDirection="column">
+            {await next(e)}
+            {edge(ui, TOOL_LINE, 0)}
+          </Box>
         </Box>
       )
     }
 
     const shown = lines.slice(0, MAX_RESULT_LINES)
     const hidden = lines.length - shown.length
+    const tint = await toolTint($, TOOL_BACKGROUND)
+    const row = (key: string, text: string) => (
+      <Text key={key} color={TOOL} backgroundColor={tint}>
+        {text}
+      </Text>
+    )
 
     return (
-      <Box flexDirection="column" paddingLeft={4} marginBottom={1}>
-        {shown.map((line, i) => (
-          <Text key={String(i)} color={TOOL}>
-            {oneLine(line, MAX_RESULT_WIDTH)}
-          </Text>
-        ))}
-        {hidden > 0 ? <Text color={TOOL}>… +{hidden} lines</Text> : null}
+      <Box flexDirection="column" marginBottom={1}>
+        <Box flexDirection="column">
+          <Box
+            flexDirection="column"
+            paddingLeft={4}
+            backgroundColor={tint}
+          >
+            {shown.map((line, i) =>
+              row(String(i), oneLine(line, MAX_RESULT_WIDTH)),
+            )}
+            {hidden > 0 ? row('more', `… +${hidden} lines`) : null}
+          </Box>
+          {edge(ui, TOOL_LINE, 0)}
+        </Box>
       </Box>
     )
   })
 
   // Reads, searches and listings in a row, drawn as one line ("Read 2
-  // files"): the same blank row after. Expanded, each call is its own row,
-  // and the result above already has it.
+  // files"): the same blank row after, and the tool's line from below the
+  // blank row Claude Code's drawing opens with. Claude Code paints the row
+  // itself, so it takes no tint. Expanded, each call is its own row, and the
+  // result above already has it.
   on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
     if (e.props.isExpanded) {
       return next(e)
     }
 
-    const { Box } = $.ui.resolve(e)
+    const ui = $.ui.resolve(e)
+    const { Box } = ui
 
     return (
       <Box flexDirection="column" marginBottom={1}>
-        {await next(e)}
+        <Box flexDirection="column">
+          {await next(e)}
+          {edge(ui, TOOL_LINE)}
+        </Box>
       </Box>
     )
   })

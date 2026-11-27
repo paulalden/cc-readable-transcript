@@ -1,5 +1,5 @@
 import type { On } from 'claude-code'
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 
 // Run with `claude plugin test .` from the repo's root.
 //
@@ -16,8 +16,14 @@ type Display = (
 
 // Claude Code's own drawing of a reply or message: its text, marked, so a
 // test can find it among the mod's lines. Beneath the mod's hold-back, by
-// default, nothing rewrites a reply's chunks.
-const engine = (on: On, display: Display = () => ({})): void => {
+// default, nothing rewrites a reply's chunks. The environment: outside tmux
+// unless given.
+const engine = (
+  on: On,
+  display: Display = () => ({}),
+  env: Record<string, string> = {},
+): void => {
+  mock.env(on, env)
   on('ui.render', ($, e) => {
     const { Text } = $.ui.resolve(e)
     const props = e.props as { text?: unknown }
@@ -187,7 +193,7 @@ test("a background task's notice gets a green or red line, and nothing else does
   }
 })
 
-test('a tool call is one grey row, red when it failed', async ($, on) => {
+test('a tool call is one grey row on the tint, red when it failed', async ($, on) => {
   engine(on)
   const row = async (props: { isRunning?: boolean; isErrored?: boolean; command?: string }) => {
     const ui = await $.ui.mount({
@@ -205,14 +211,20 @@ test('a tool call is one grey row, red when it failed', async ($, on) => {
       },
     })
     const text = await ui.find({ type: 'Text' })
+    const line = await bar(ui)
     await ui.unmount()
 
-    return { text: text?.text, colour: text?.props.color }
+    return { text: text?.text, colour: text?.props.color, tint: text?.props.backgroundColor, line }
   }
 
-  expect(await row({})).toEqual({ text: 'Bash(npm test)', colour: '#616d85' })
-  expect(await row({ isRunning: true })).toEqual({ text: 'Bash(npm test) …', colour: '#616d85' })
-  expect(await row({ isErrored: true })).toEqual({ text: 'Bash(npm test)', colour: '#bf616a' })
+  expect(await row({})).toEqual({
+    text: 'Bash(npm test)',
+    colour: '#616d85',
+    tint: '#343942',
+    line: '#ebcb8b',
+  })
+  expect(await row({ isRunning: true })).toMatchObject({ text: 'Bash(npm test) …', colour: '#616d85' })
+  expect(await row({ isErrored: true })).toMatchObject({ text: 'Bash(npm test)', colour: '#bf616a' })
 
   const long = await row({ command: 'x'.repeat(150) })
   expect(long.text).toBe(`Bash(${'x'.repeat(99)}…)`)
@@ -232,10 +244,12 @@ test('Bash output shows its first 3 lines, then a count of the rest', async ($, 
       isErrored: false,
     },
   })
-  const lines = await ui.findAll({ type: 'Text' })
+  const lines = (await ui.findAll({ type: 'Text' })).filter(line => !line.text.startsWith('│'))
 
   expect(lines.map(line => line.text)).toEqual(['one', 'two', 'three', '… +2 lines'])
   expect(lines.every(line => line.props.color === '#616d85')).toBe(true)
+  expect(lines.every(line => line.props.backgroundColor === '#343942')).toBe(true)
+  expect(await bar(ui)).toBe('#ebcb8b')
   await ui.unmount()
 })
 
@@ -367,4 +381,68 @@ test("a finished reply's copy is dropped when the next turn starts; a stopped on
   // Still kept turns later.
   await $.turn.start({ text: 'more', turnId: 'prune-3' })
   expect(await draw('prune-esc')).toBe('stopped\n')
+})
+
+test('the tool line and tint are options', { options: { toolLine: 'ansi256(27)', toolBackground: 'ansi256(30)' } }, async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'ToolUse',
+    requestId: 'tool-options',
+    props: {
+      tool_use_id: 'toolu_3',
+      tool: 'Bash',
+      input: { command: 'ls' },
+      isRunning: false,
+      isErrored: false,
+      isInterrupted: false,
+    },
+  })
+
+  expect(await bar(ui)).toBe('ansi256(27)')
+  expect((await ui.find({ type: 'Text', text: 'Bash(ls)' }))?.props.backgroundColor).toBe('ansi256(30)')
+  await ui.unmount()
+})
+
+test('under tmux, the default tool tint is the grey behind your messages', async ($, on) => {
+  engine(on, undefined, { TMUX: '/tmp/tmux-501/default,1,0' })
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'ToolUse',
+    requestId: 'tool-tmux',
+    props: {
+      tool_use_id: 'toolu_4',
+      tool: 'Bash',
+      input: { command: 'ls' },
+      isRunning: false,
+      isErrored: false,
+      isInterrupted: false,
+    },
+  })
+
+  expect((await ui.find({ type: 'Text', text: 'Bash(ls)' }))?.props.backgroundColor).toBe('ansi256(237)')
+  await ui.unmount()
+})
+
+test('under tmux, a tool tint set in the options is kept', { options: { toolBackground: 'ansi256(30)' } }, async ($, on) => {
+  engine(on, undefined, { TMUX: '/tmp/tmux-501/default,1,0' })
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'ToolUse',
+    requestId: 'tool-tmux-option',
+    props: {
+      tool_use_id: 'toolu_5',
+      tool: 'Bash',
+      input: { command: 'ls' },
+      isRunning: false,
+      isErrored: false,
+      isInterrupted: false,
+    },
+  })
+
+  expect((await ui.find({ type: 'Text', text: 'Bash(ls)' }))?.props.backgroundColor).toBe('ansi256(30)')
+  await ui.unmount()
 })

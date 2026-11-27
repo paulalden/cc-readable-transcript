@@ -1,6 +1,6 @@
 {
   "name": "readable-transcript",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Frames Claude's replies, your messages and the spinner with thin coloured lines, and draws tool calls as quiet one-line rows, so replies stand out from tool noise.",
   "author": {
     "name": "Paul Alden"
@@ -24,6 +24,18 @@
       "title": "Tool row colour",
       "description": "Tool calls and Bash output. A hex code, a colour name or ansi256(N).",
       "default": "#616d85"
+    },
+    "toolLine": {
+      "type": "string",
+      "title": "Tool line colour",
+      "description": "The line down the left of tool calls and their output. A hex code, a colour name or ansi256(N).",
+      "default": "#ebcb8b"
+    },
+    "toolBackground": {
+      "type": "string",
+      "title": "Tool background",
+      "description": "The faint tint behind tool calls and Bash output. A hex code, a colour name or ansi256(N).",
+      "default": "#343942"
     },
     "spinner": {
       "type": "string",
