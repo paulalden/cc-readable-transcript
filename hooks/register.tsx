@@ -211,11 +211,9 @@ const edge = (
 )
 
 // The line along the bottom, clipped at the pane's edge.
-const floor = ({ Box, Text }: Ui, color: string, background?: string) => (
+const floor = ({ Box, Text }: Ui, color: string) => (
   <Box height={1} overflow="hidden">
-    <Text color={color} backgroundColor={background}>
-      └{FLOOR}
-    </Text>
+    <Text color={color}>└{FLOOR}</Text>
   </Box>
 )
 
@@ -378,8 +376,8 @@ export const register: Register = (on, options) => {
   // 12s"), in green: framed like your messages, the line painting over
   // their ✽.
   //
-  // The one left when a turn ends sits on a green tint, the whole box, its
-  // lines too.
+  // The one left when a turn ends sits on a green tint, its line down the
+  // left too. The bottom line sits below the tint, as under your messages.
   on(
     'ui.render',
     { component: ['Spinner', 'TurnDuration'] },
@@ -408,7 +406,7 @@ export const register: Register = (on, options) => {
               {drawn}
               {edge(ui, TURN_END, OPENING_ROWS, background)}
             </Box>
-            {floor(ui, TURN_END, background)}
+            {floor(ui, TURN_END)}
             <Box
               position="absolute"
               top={0}

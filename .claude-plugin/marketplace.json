@@ -1,12 +1,12 @@
 {
-  "name": "readable-transcript",
+  "name": "cc-readable-transcript",
   "owner": {
     "name": "Paul Alden"
   },
-  "description": "readable-transcript: a Claude Code mod that frames replies and quiets tool rows.",
+  "description": "cc-readable-transcript: a Claude Code mod that frames replies and quiets tool rows.",
   "plugins": [
     {
-      "name": "readable-transcript",
+      "name": "cc-readable-transcript",
       "source": "./"
     }
   ]

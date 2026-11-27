@@ -7,7 +7,7 @@ import { expect, mock, test } from 'claude-code/testing'
 // for Claude Code. The mod keeps held replies in module state, which may
 // last from one test to the next, so every test uses ids of its own.
 
-const PLUGIN = 'readable-transcript'
+const PLUGIN = 'cc-readable-transcript'
 
 type Display = (
   $: unknown,
@@ -451,7 +451,7 @@ const tint = async (ui: Drawing): Promise<unknown> =>
   (await ui.findAll({ type: 'Box' })).find(box => box.props.backgroundColor !== undefined)?.props
     .backgroundColor
 
-test('the line left when a turn ends is framed in green, the whole box on a green tint', async ($, on) => {
+test('the line left when a turn ends is framed in green, on a green tint above its bottom line', async ($, on) => {
   engine(on)
   const ui = await $.ui.mount({
     plugin: PLUGIN,
@@ -466,7 +466,7 @@ test('the line left when a turn ends is framed in green, the whole box on a gree
   expect(await tint(ui)).toBe('#323842')
   expect(await bar(ui)).toBe('#a3be8c')
   expect(await floor(ui)).toBe('#a3be8c')
-  expect((await ui.find({ type: 'Text', text: /^└─/ }))?.props.backgroundColor).toBe('#323842')
+  expect((await ui.find({ type: 'Text', text: /^└─/ }))?.props.backgroundColor).toBeUndefined()
   await ui.unmount()
 
   const spinner = await $.ui.mount({

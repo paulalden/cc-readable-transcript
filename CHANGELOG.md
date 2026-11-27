@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.0 (2026-11-27)
+
+- **Renamed** from `readable-transcript` to `cc-readable-transcript`, the
+  repository too: `paulalden/cc-readable-transcript`. Installed under the old
+  name? Remove it, install the new one, and rename `readable-transcript` to
+  `cc-readable-transcript` in your settings: the `pluginConfigs` key and the
+  theme, `custom:cc-readable-transcript:nord`.
+- **"Worked for 12s":** the bottom line sits below the green tint, as under
+  your messages, not in the middle of a tinted row.
+
 ## 0.6.0 (2026-11-27)
 
 - **"Worked for 12s":** the line left when a turn ends is framed in green,

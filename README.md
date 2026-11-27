@@ -1,4 +1,4 @@
-# readable-transcript
+# cc-readable-transcript
 
 A Claude Code mod that makes the terminal transcript easier to scan.
 Claude's replies, your messages and the spinner each get a thin coloured
@@ -37,7 +37,7 @@ the mod.
 At the prompt of a Claude Code terminal session:
 
 ```
-/plugin install readable-transcript --marketplace paulalden/readable-transcript
+/plugin install cc-readable-transcript --marketplace paulalden/cc-readable-transcript
 ```
 
 Answer `y` to add the marketplace, then pick a scope with Enter.
@@ -45,11 +45,11 @@ Answer `y` to add the marketplace, then pick a scope with Enter.
 From a shell:
 
 ```
-claude plugin install readable-transcript --marketplace paulalden/readable-transcript
+claude plugin install cc-readable-transcript --marketplace paulalden/cc-readable-transcript
 ```
 
 In the desktop app: click + next to the prompt box, then Plugins, Add
-marketplace with `paulalden/readable-transcript`, then Add plugin.
+marketplace with `paulalden/cc-readable-transcript`, then Add plugin.
 
 ## Colours
 
@@ -73,7 +73,7 @@ defaults are from [Nord](https://www.nordtheme.com).
 Or from a shell:
 
 ```
-echo '{"prose":"#b48ead"}' | claude plugin configure readable-transcript@readable-transcript --values-stdin
+echo '{"prose":"#b48ead"}' | claude plugin configure cc-readable-transcript@cc-readable-transcript --values-stdin
 ```
 
 That saves it in `~/.claude/settings.json`:
@@ -81,7 +81,7 @@ That saves it in `~/.claude/settings.json`:
 ```json
 {
   "pluginConfigs": {
-    "readable-transcript@readable-transcript": {
+    "cc-readable-transcript@cc-readable-transcript": {
       "options": { "prose": "#b48ead" }
     }
   }
@@ -107,7 +107,7 @@ light one:
 
 ```
 echo '{"prose":"ansi256(5)","prompt":"ansi256(4)","tool":"ansi256(8)","toolLine":"ansi256(3)","toolBackground":"ansi256(7)","spinner":"ansi256(3)","turnEnd":"ansi256(2)","turnEndBackground":"ansi256(7)","done":"ansi256(2)","error":"ansi256(1)"}' \
-  | claude plugin configure readable-transcript@readable-transcript --values-stdin
+  | claude plugin configure cc-readable-transcript@cc-readable-transcript --values-stdin
 ```
 
 Not yet tried on a light terminal.
@@ -123,7 +123,7 @@ The plugin also brings a Claude theme, Nord, which the screenshots use:
 Pick it in `/theme`, or in `~/.claude/settings.json`:
 
 ```json
-{ "theme": "custom:readable-transcript:nord" }
+{ "theme": "custom:cc-readable-transcript:nord" }
 ```
 
 ## Under tmux
@@ -160,9 +160,9 @@ Then in `~/.claude/settings.json`:
 
 ```json
 {
-  "theme": "custom:readable-transcript:nord-kitty",
+  "theme": "custom:cc-readable-transcript:nord-kitty",
   "pluginConfigs": {
-    "readable-transcript@readable-transcript": {
+    "cc-readable-transcript@cc-readable-transcript": {
       "options": {
         "prose": "ansi256(19)",
         "prompt": "ansi256(20)",
