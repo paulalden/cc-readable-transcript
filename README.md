@@ -27,7 +27,8 @@ frame, and tool calls shrink to quiet one-line rows.
 - **Esc keeps what was written:** a reply stopped part way stays on screen.
 - **Spacing:** a blank row after tool output, so replies don't crowd it.
 
-`ctrl+o` still shows the full, expanded transcript.
+`ctrl+o` still shows the full, expanded transcript, Bash output included, with
+tool rows on the same line and tint.
 
 ![A long reply](docs/long.png)
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0 (2026-11-27)
+
+- **ctrl+o:** tool calls and their output in the expanded transcript sit on
+  the tool rows' line and tint, as in the normal view.
+- **Bash output under ctrl+o:** shown in full, as Claude Code draws it, not
+  cut to its first 3 lines.
+
 ## 0.9.0 (2026-11-27)
 
 - **Tool output Claude Code draws itself:** "Read 2 files" rows, edit diffs,

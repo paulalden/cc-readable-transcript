@@ -482,7 +482,7 @@ test('the line left when a turn ends is framed in green, on a green tint above i
   await spinner.unmount()
 })
 
-test("Claude Code's own tool rows sit on the tool tint, except under ctrl+o", async ($, on) => {
+test("Claude Code's own tool rows sit on the tool tint, under ctrl+o too", async ($, on) => {
   engine(on)
   const group = await $.ui.mount({
     plugin: PLUGIN,
@@ -518,9 +518,57 @@ test("Claude Code's own tool rows sit on the tool tint, except under ctrl+o", as
   await edit.unmount()
 
   const expanded = await result('result-expanded', true)
-  expect(await tint(expanded)).toBeUndefined()
+  expect(await tint(expanded)).toBe('#343942')
   expect(await bar(expanded)).toBe('#ebcb8b')
   await expanded.unmount()
+
+  // ctrl+o: Claude Code's full row for a call, on the tint, its line below
+  // the blank row it opens with, which stays clear.
+  const call = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'ToolUse',
+    requestId: 'call-expanded',
+    props: {
+      tool_use_id: 'toolu_6',
+      tool: 'Edit',
+      input: { file_path: 'a.rb' },
+      isRunning: false,
+      isErrored: false,
+      isInterrupted: false,
+      isExpanded: true,
+    },
+  })
+
+  expect(await shown(call)).toBe('')
+  expect(await tint(call)).toBe('#343942')
+  expect(await bar(call)).toBe('#ebcb8b')
+  const callBoxes = await call.findAll({ type: 'Box' })
+  expect(callBoxes.some(box => box.props.position === 'absolute' && box.props.top === 0 && box.props.height === 1)).toBe(true)
+  await call.unmount()
+})
+
+test('under ctrl+o, Bash output is all shown, as Claude Code draws it', async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'ToolResult',
+    requestId: 'bash-expanded',
+    props: {
+      tool_use_id: 'bash-expanded',
+      tool: 'Bash',
+      output: { stdout: 'a\nb\nc\nd\ne', stderr: '' },
+      isErrored: false,
+      isExpanded: true,
+    },
+  })
+
+  // Claude Code's own drawing, not the mod's first 3 lines.
+  expect(await shown(ui)).toBe('')
+  expect(await ui.find({ type: 'Text', text: /\+2 lines/ })).toBeUndefined()
+  expect(await tint(ui)).toBe('#343942')
+  await ui.unmount()
 })
 
 test("under tmux, Claude Code's own tool rows take the grey tint", async ($, on) => {
