@@ -20,6 +20,12 @@ const DEFAULTS = {
   toolLine: '#ebcb8b',
   toolBackground: '#343942',
   spinner: '#ebcb8b',
+  // The line left when a turn ends: green, as the turn is done, and apart
+  // from the yellow of tool rows.
+  turnEnd: '#a3be8c',
+  // Behind it: 3% of Nord green over Nord's background, as the tool rows'
+  // tint is of Nord yellow.
+  turnEndBackground: '#323842',
   done: '#a3be8c',
   error: '#bf616a',
 }
@@ -27,21 +33,22 @@ const DEFAULTS = {
 type Colours = typeof DEFAULTS
 
 // Under tmux, Claude Code draws with 256 colours, and the nearest of them to
-// the default tool tint is a light grey. There, left at its default, the
-// tint is the grey Claude Code puts behind your messages instead.
-const TOOL_BACKGROUND_UNDER_TMUX = 'ansi256(237)'
+// the default tints is a light grey. There, a tint left at its default is
+// the grey Claude Code puts behind your messages instead.
+const TINT_UNDER_TMUX = 'ansi256(237)'
 
-async function toolTint(
+async function tintFor(
   $: { env: { get: (name: string) => Promise<string | undefined> } },
   configured: string,
+  standard: string,
 ): Promise<string> {
-  if (configured !== DEFAULTS.toolBackground) {
+  if (configured !== standard) {
     return configured
   }
 
   const tmux = await $.env.get('TMUX').catch(() => undefined)
 
-  return tmux ? TOOL_BACKGROUND_UNDER_TMUX : configured
+  return tmux ? TINT_UNDER_TMUX : configured
 }
 
 const COLOUR = /^(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3}|[a-zA-Z]+|ansi256\(\d{1,3}\))$/
@@ -183,7 +190,12 @@ type Ui = Elements[RenderSurface]
 // height are clipped. Placed after what Claude Code drew, so it paints over
 // the ⏺, ❯ or ✽ in the first column. It starts below the blank row a
 // drawing opens with, or at the top of one that has none.
-const edge = ({ Box, Text }: Ui, color: string, top = OPENING_ROWS) => (
+const edge = (
+  { Box, Text }: Ui,
+  color: string,
+  top = OPENING_ROWS,
+  background?: string,
+) => (
   <Box
     position="absolute"
     top={top}
@@ -192,14 +204,18 @@ const edge = ({ Box, Text }: Ui, color: string, top = OPENING_ROWS) => (
     width={1}
     overflow="hidden"
   >
-    <Text color={color}>{BAR}</Text>
+    <Text color={color} backgroundColor={background}>
+      {BAR}
+    </Text>
   </Box>
 )
 
 // The line along the bottom, clipped at the pane's edge.
-const floor = ({ Box, Text }: Ui, color: string) => (
+const floor = ({ Box, Text }: Ui, color: string, background?: string) => (
   <Box height={1} overflow="hidden">
-    <Text color={color}>└{FLOOR}</Text>
+    <Text color={color} backgroundColor={background}>
+      └{FLOOR}
+    </Text>
   </Box>
 )
 
@@ -211,6 +227,8 @@ export const register: Register = (on, options) => {
     toolLine: TOOL_LINE,
     toolBackground: TOOL_BACKGROUND,
     spinner: SPINNER,
+    turnEnd: TURN_END,
+    turnEndBackground: TURN_END_BACKGROUND,
     done: DONE,
     error: ERROR,
   } = colours(options)
@@ -355,9 +373,13 @@ export const register: Register = (on, options) => {
     )
   })
 
-  // The line that animates while a turn runs ("Mustering… (12s)"), and the
-  // one left in its place when the turn ends ("Worked for 12s"): framed like
-  // your messages, in yellow, the line painting over their ✽.
+  // The line that animates while a turn runs ("Mustering… (12s)"), in
+  // yellow, and the one left in its place when the turn ends ("Worked for
+  // 12s"), in green: framed like your messages, the line painting over
+  // their ✽.
+  //
+  // The one left when a turn ends sits on a green tint, the whole box, its
+  // lines too.
   on(
     'ui.render',
     { component: ['Spinner', 'TurnDuration'] },
@@ -367,8 +389,39 @@ export const register: Register = (on, options) => {
       }
 
       const ui = $.ui.resolve(e)
-      const { Box } = ui
+      const { Box, Text } = ui
       const drawn = await next(e)
+
+      if (e.component === 'TurnDuration') {
+        const background = await tintFor(
+          $,
+          TURN_END_BACKGROUND,
+          DEFAULTS.turnEndBackground,
+        )
+
+        // Claude Code's own line takes the tint of the Box it is in, its
+        // opening blank row too: a row of spaces drawn over that row, outside
+        // the tint, clears it.
+        return (
+          <Box flexDirection="column">
+            <Box flexDirection="column" backgroundColor={background}>
+              {drawn}
+              {edge(ui, TURN_END, OPENING_ROWS, background)}
+            </Box>
+            {floor(ui, TURN_END, background)}
+            <Box
+              position="absolute"
+              top={0}
+              left={0}
+              right={0}
+              height={OPENING_ROWS}
+              overflow="hidden"
+            >
+              <Text>{' '.repeat(MAX_COLUMNS)}</Text>
+            </Box>
+          </Box>
+        )
+      }
 
       return (
         <Box flexDirection="column">
@@ -390,7 +443,7 @@ export const register: Register = (on, options) => {
       return next(e)
     }
 
-    const tint = await toolTint($, TOOL_BACKGROUND)
+    const tint = await tintFor($, TOOL_BACKGROUND, DEFAULTS.toolBackground)
 
     const ui = $.ui.resolve(e)
     const { Box, Text } = ui
@@ -434,7 +487,7 @@ export const register: Register = (on, options) => {
 
     const shown = lines.slice(0, MAX_RESULT_LINES)
     const hidden = lines.length - shown.length
-    const tint = await toolTint($, TOOL_BACKGROUND)
+    const tint = await tintFor($, TOOL_BACKGROUND, DEFAULTS.toolBackground)
     const row = (key: string, text: string) => (
       <Text key={key} color={TOOL} backgroundColor={tint}>
         {text}

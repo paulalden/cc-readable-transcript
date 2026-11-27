@@ -446,3 +446,38 @@ test('under tmux, a tool tint set in the options is kept', { options: { toolBack
   expect((await ui.find({ type: 'Text', text: 'Bash(ls)' }))?.props.backgroundColor).toBe('ansi256(30)')
   await ui.unmount()
 })
+
+const tint = async (ui: Drawing): Promise<unknown> =>
+  (await ui.findAll({ type: 'Box' })).find(box => box.props.backgroundColor !== undefined)?.props
+    .backgroundColor
+
+test('the line left when a turn ends is framed in green, the whole box on a green tint', async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'TurnDuration',
+    requestId: 'turn-end',
+    props: { word: 'Worked', durationMs: 12000 },
+  })
+
+  // Claude Code's own line, in the tinted Box.
+  expect(await shown(ui)).toBe('')
+  expect(await tint(ui)).toBe('#323842')
+  expect(await bar(ui)).toBe('#a3be8c')
+  expect(await floor(ui)).toBe('#a3be8c')
+  expect((await ui.find({ type: 'Text', text: /^└─/ }))?.props.backgroundColor).toBe('#323842')
+  await ui.unmount()
+
+  const spinner = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'Spinner',
+    requestId: 'turn-running',
+    props: { word: 'Mustering', message: null, suffix: '…', mode: 'responding' },
+  })
+
+  expect(await bar(spinner)).toBe('#ebcb8b')
+  expect(await tint(spinner)).toBeUndefined()
+  await spinner.unmount()
+})

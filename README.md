@@ -10,7 +10,9 @@ frame, and tool calls shrink to quiet one-line rows.
 
 - **Claude's replies:** a line down the left and along the bottom.
 - **Your messages:** the same frame, in another colour.
-- **The spinner:** framed while a turn runs, and the "Worked for 12s" line after it.
+- **The spinner:** framed in yellow while a turn runs.
+- **The "Worked for 12s" line after it:** framed in green, on a faint green
+  tint.
 - **Tool calls:** one grey row each, such as `Bash(npm test)`, with a yellow
   line down the left and a faint yellow tint behind. Failed ones turn red.
 - **Bash output:** the first 3 lines in grey on the same tint, then a count of
@@ -55,16 +57,18 @@ Each colour is an option, set when you install or later in `/config`. A
 colour is a hex code, a name such as `magenta`, or `ansi256(N)`. The
 defaults are from [Nord](https://www.nordtheme.com).
 
-| Option           | What it colours                                      | Default   |
-| ---------------- | ---------------------------------------------------- | --------- |
-| `prose`          | the frame around Claude's replies                    | `#c895bf` |
-| `prompt`         | the frame around your messages                       | `#88c0d0` |
-| `tool`           | tool rows and Bash output                            | `#616d85` |
-| `toolLine`       | the line down the left of tool rows and their output | `#ebcb8b` |
-| `toolBackground` | the tint behind tool rows and Bash output            | `#343942` |
-| `spinner`        | the frame around the spinner and the closing line    | `#ebcb8b` |
-| `done`           | a finished background task's line                    | `#a3be8c` |
-| `error`          | failed tool rows, and a failed task's line           | `#bf616a` |
+| Option              | What it colours                                      | Default   |
+| ------------------- | ---------------------------------------------------- | --------- |
+| `prose`             | the frame around Claude's replies                    | `#c895bf` |
+| `prompt`            | the frame around your messages                       | `#88c0d0` |
+| `tool`              | tool rows and Bash output                            | `#616d85` |
+| `toolLine`          | the line down the left of tool rows and their output | `#ebcb8b` |
+| `toolBackground`    | the tint behind tool rows and Bash output            | `#343942` |
+| `spinner`           | the frame around the spinner                         | `#ebcb8b` |
+| `turnEnd`           | the frame around the "Worked for 12s" line           | `#a3be8c` |
+| `turnEndBackground` | the tint behind the "Worked for 12s" line            | `#323842` |
+| `done`              | a finished background task's line                    | `#a3be8c` |
+| `error`             | failed tool rows, and a failed task's line           | `#bf616a` |
 
 Or from a shell:
 
@@ -86,8 +90,9 @@ That saves it in `~/.claude/settings.json`:
 
 Restart Claude Code to apply it.
 
-Under tmux, `toolBackground` left at its default becomes the grey Claude Code
-puts behind your messages: the 256 colours tmux gets have no faint yellow.
+Under tmux, `toolBackground` and `turnEndBackground` left at their defaults
+become the grey Claude Code puts behind your messages: the 256 colours tmux
+gets have no faint yellow or green.
 
 ## Light terminals
 
@@ -101,7 +106,7 @@ light one:
   shade of its own.
 
 ```
-echo '{"prose":"ansi256(5)","prompt":"ansi256(4)","tool":"ansi256(8)","toolLine":"ansi256(3)","toolBackground":"ansi256(7)","spinner":"ansi256(3)","done":"ansi256(2)","error":"ansi256(1)"}' \
+echo '{"prose":"ansi256(5)","prompt":"ansi256(4)","tool":"ansi256(8)","toolLine":"ansi256(3)","toolBackground":"ansi256(7)","spinner":"ansi256(3)","turnEnd":"ansi256(2)","turnEndBackground":"ansi256(7)","done":"ansi256(2)","error":"ansi256(1)"}' \
   | claude plugin configure readable-transcript@readable-transcript --values-stdin
 ```
 
@@ -129,7 +134,7 @@ theme, added and removed diff lines both turn the same grey.
 
 For exact colours, point spare entries of your terminal's palette at them
 and use `ansi256(N)`. The `nord-kitty` theme and the options below use
-entries 17 to 30. In Kitty:
+entries 17 to 31. In Kitty:
 
 ```
 # kitty.conf
@@ -146,6 +151,7 @@ color27 #ebcb8b
 color28 #a3be8c
 color29 #bf616a
 color30 #343942
+color31 #323842
 # Optional: inline code, which a Claude theme can't set.
 color153 #ebcb8b
 ```
@@ -164,6 +170,8 @@ Then in `~/.claude/settings.json`:
         "toolLine": "ansi256(27)",
         "toolBackground": "ansi256(30)",
         "spinner": "ansi256(27)",
+        "turnEnd": "ansi256(28)",
+        "turnEndBackground": "ansi256(31)",
         "done": "ansi256(28)",
         "error": "ansi256(29)"
       }

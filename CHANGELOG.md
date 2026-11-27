@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0 (2026-11-27)
+
+- **"Worked for 12s":** the line left when a turn ends is framed in green,
+  apart from the yellow of the spinner and tool rows, and the whole box sits
+  on a faint green tint: 3% of Nord green over Nord's background. Two new
+  options, `turnEnd` and `turnEndBackground`.
+- **Under tmux:** that tint left at its default is the grey behind your
+  messages, as with the tool rows' tint.
+
 ## 0.5.0 (2026-11-27)
 
 - **Tool rows:** a yellow line down the left of tool calls and their output,

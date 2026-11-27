@@ -1,6 +1,6 @@
 {
   "name": "readable-transcript",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Frames Claude's replies, your messages and the spinner with thin coloured lines, and draws tool calls as quiet one-line rows, so replies stand out from tool noise.",
   "author": {
     "name": "Paul Alden"
@@ -40,8 +40,20 @@
     "spinner": {
       "type": "string",
       "title": "Spinner colour",
-      "description": "The line framing the spinner and the line left when a turn ends. A hex code, a colour name or ansi256(N).",
+      "description": "The line framing the spinner while a turn runs. A hex code, a colour name or ansi256(N).",
       "default": "#ebcb8b"
+    },
+    "turnEnd": {
+      "type": "string",
+      "title": "Turn end colour",
+      "description": "The line framing the line left when a turn ends (\"Worked for 12s\"). A hex code, a colour name or ansi256(N).",
+      "default": "#a3be8c"
+    },
+    "turnEndBackground": {
+      "type": "string",
+      "title": "Turn end background",
+      "description": "The faint tint behind the line left when a turn ends. A hex code, a colour name or ansi256(N).",
+      "default": "#323842"
     },
     "done": {
       "type": "string",
