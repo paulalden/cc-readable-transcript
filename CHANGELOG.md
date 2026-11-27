@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0 (2026-11-27)
+
+- **Tool output Claude Code draws itself:** "Read 2 files" rows, edit diffs,
+  written files and the like sit on the tool rows' faint yellow tint, full
+  width, as Bash output does. Diffs keep their own colours. ctrl+o leaves the
+  tint off.
+
 ## 0.8.0 (2026-11-27)
 
 - **The spinner:** sits on the tool rows' faint yellow tint while a turn

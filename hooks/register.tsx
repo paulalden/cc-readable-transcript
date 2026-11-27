@@ -221,6 +221,22 @@ const floor = ({ Box, Text }: Ui, color: string) => (
   </Box>
 )
 
+// Claude Code's own drawing takes the tint of the Box it is in, the blank
+// row it opens with too. A row of spaces drawn over that row, from outside
+// the tint, clears it. Placed last in the Box the tinted one is in.
+const untintOpening = ({ Box, Text }: Ui) => (
+  <Box
+    position="absolute"
+    top={0}
+    left={0}
+    right={0}
+    height={OPENING_ROWS}
+    overflow="hidden"
+  >
+    <Text>{' '.repeat(MAX_COLUMNS)}</Text>
+  </Box>
+)
+
 export const register: Register = (on, options) => {
   const {
     prose: PROSE,
@@ -396,7 +412,7 @@ export const register: Register = (on, options) => {
       }
 
       const ui = $.ui.resolve(e)
-      const { Box, Text } = ui
+      const { Box } = ui
       const drawn = await next(e)
       const ended = e.component === 'TurnDuration'
       const color = ended ? TURN_END : SPINNER
@@ -407,9 +423,6 @@ export const register: Register = (on, options) => {
         seen,
       )
 
-      // Claude Code's own line takes the tint of the Box it is in, its
-      // opening blank row too: a row of spaces drawn over that row, outside
-      // the tint, clears it.
       return (
         <Box flexDirection="column">
           <Box flexDirection="column" backgroundColor={background}>
@@ -417,16 +430,7 @@ export const register: Register = (on, options) => {
             {edge(ui, color, OPENING_ROWS, background)}
           </Box>
           {floor(ui, color)}
-          <Box
-            position="absolute"
-            top={0}
-            left={0}
-            right={0}
-            height={OPENING_ROWS}
-            overflow="hidden"
-          >
-            <Text>{' '.repeat(MAX_COLUMNS)}</Text>
-          </Box>
+          {untintOpening(ui)}
         </Box>
       )
     },
@@ -464,18 +468,27 @@ export const register: Register = (on, options) => {
 
   // Tool output, with a blank row after it, as a reply starts on the row
   // after whatever is above it, and the tool's line down the left. Bash
-  // output: the first few lines in grey, on the tint. Other tools draw as
-  // usual: Claude Code paints its own rows, so they take no tint.
+  // output: the first few lines in grey, on the tint. Other tools: Claude
+  // Code's own drawing, on the tint too, in the terminal; ctrl+o leaves it
+  // off, as it shows the call's own row, untinted.
   on('ui.render', { component: 'ToolResult' }, async ($, e, next) => {
     const ui = $.ui.resolve(e)
     const { Box, Text } = ui
     const lines = e.props.tool === 'Bash' ? bashLines(e.props.output) : null
 
     if (lines === null) {
+      const drawn = await next(e)
+      const background =
+        e.surface === 'terminal' && !e.props.isExpanded
+          ? await tintFor($, TOOL_BACKGROUND, DEFAULTS.toolBackground, seen)
+          : undefined
+
       return (
         <Box flexDirection="column" marginBottom={1}>
           <Box flexDirection="column">
-            {await next(e)}
+            <Box flexDirection="column" backgroundColor={background}>
+              {drawn}
+            </Box>
             {edge(ui, TOOL_LINE, 0)}
           </Box>
         </Box>
@@ -512,23 +525,39 @@ export const register: Register = (on, options) => {
 
   // Reads, searches and listings in a row, drawn as one line ("Read 2
   // files"): the same blank row after, and the tool's line from below the
-  // blank row Claude Code's drawing opens with. Claude Code paints the row
-  // itself, so it takes no tint. Expanded, each call is its own row, and the
-  // result above already has it.
+  // blank row Claude Code's drawing opens with. In the terminal, the row
+  // sits on the tint, and that blank row stays clear. Expanded, each call is
+  // its own row, and the result above already has it.
   on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
     if (e.props.isExpanded) {
       return next(e)
     }
 
     const ui = $.ui.resolve(e)
-    const { Box } = ui
+    const { Box, Text } = ui
+    const drawn = await next(e)
+    const terminal = e.surface === 'terminal'
+    const background = terminal
+      ? await tintFor($, TOOL_BACKGROUND, DEFAULTS.toolBackground, seen)
+      : undefined
 
+    // Claude Code sizes a finished group to its line, so the tint would stop
+    // where the words do, and a Box holding its drawing may not set a width:
+    // a row of spaces with no height widens it to the pane.
     return (
       <Box flexDirection="column" marginBottom={1}>
         <Box flexDirection="column">
-          {await next(e)}
+          <Box flexDirection="column" backgroundColor={background}>
+            {drawn}
+          </Box>
           {edge(ui, TOOL_LINE)}
         </Box>
+        {terminal ? (
+          <Box height={0} overflow="hidden">
+            <Text>{' '.repeat(MAX_COLUMNS)}</Text>
+          </Box>
+        ) : null}
+        {terminal ? untintOpening(ui) : null}
       </Box>
     )
   })

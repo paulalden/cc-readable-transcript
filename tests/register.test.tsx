@@ -481,3 +481,58 @@ test('the line left when a turn ends is framed in green, on a green tint above i
   expect(await tint(spinner)).toBe('#343942')
   await spinner.unmount()
 })
+
+test("Claude Code's own tool rows sit on the tool tint, except under ctrl+o", async ($, on) => {
+  engine(on)
+  const group = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'ToolGroup',
+    requestId: 'group-tint',
+    props: { calls: [], isActive: false, isExpanded: false },
+  })
+
+  expect(await tint(group)).toBe('#343942')
+  expect(await bar(group)).toBe('#ebcb8b')
+  // The blank row the group opens with is drawn over, untinted, by a row of
+  // spaces at the top.
+  const boxes = await group.findAll({ type: 'Box' })
+  expect(boxes.some(box => box.props.position === 'absolute' && box.props.top === 0 && box.props.height === 1)).toBe(true)
+  for (const spaces of await group.findAll({ type: 'Text', text: /^ +$/ })) {
+    expect(spaces.props.backgroundColor).toBeUndefined()
+  }
+  await group.unmount()
+
+  const result = (requestId: string, isExpanded: boolean) =>
+    $.ui.mount({
+      plugin: PLUGIN,
+      surface: 'terminal',
+      component: 'ToolResult',
+      requestId,
+      props: { tool_use_id: requestId, tool: 'Edit', output: {}, isErrored: false, isExpanded },
+    })
+
+  const edit = await result('result-tint', false)
+  expect(await tint(edit)).toBe('#343942')
+  expect(await bar(edit)).toBe('#ebcb8b')
+  await edit.unmount()
+
+  const expanded = await result('result-expanded', true)
+  expect(await tint(expanded)).toBeUndefined()
+  expect(await bar(expanded)).toBe('#ebcb8b')
+  await expanded.unmount()
+})
+
+test("under tmux, Claude Code's own tool rows take the grey tint", async ($, on) => {
+  engine(on, undefined, { TMUX: '/tmp/tmux-501/default,1,0' })
+  const group = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'ToolGroup',
+    requestId: 'group-tmux',
+    props: { calls: [], isActive: false, isExpanded: false },
+  })
+
+  expect(await tint(group)).toBe('ansi256(237)')
+  await group.unmount()
+})

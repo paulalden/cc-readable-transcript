@@ -17,8 +17,9 @@ frame, and tool calls shrink to quiet one-line rows.
 - **Tool calls:** one grey row each, such as `Bash(npm test)`, with a yellow
   line down the left and a faint yellow tint behind. Failed ones turn red.
 - **Bash output:** the first 3 lines in grey on the same tint, then a count of
-  the rest. Rows Claude Code draws itself, such as "Read 2 files" and diffs,
-  get the line but no tint.
+  the rest.
+- **Other tool output:** rows Claude Code draws itself, such as "Read 2 files"
+  and edit diffs, on the same line and tint. Diffs keep their own colours.
 - **Background task notices:** a green line when the task finished, red when it failed or was stopped.
 - **No jump while Claude writes:** a reply is drawn once, when it is complete.
   The cost: you don't see it appear line by line. Until it is done, only the
@@ -64,7 +65,7 @@ defaults are from [Nord](https://www.nordtheme.com).
 | `prompt`            | the frame around your messages                       | `#88c0d0` |
 | `tool`              | tool rows and Bash output                            | `#616d85` |
 | `toolLine`          | the line down the left of tool rows and their output | `#ebcb8b` |
-| `toolBackground`    | the tint behind tool rows and Bash output            | `#343942` |
+| `toolBackground`    | the tint behind tool rows and their output           | `#343942` |
 | `spinner`           | the frame around the spinner                         | `#ebcb8b` |
 | `spinnerBackground` | the tint behind the spinner                          | `#343942` |
 | `turnEnd`           | the frame around the "Worked for 12s" line           | `#a3be8c` |
