@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0 (2026-11-30)
+
+- **Turn end:** the line around "Worked for 12s" is grey, `#464f62`, not
+  green, so it stands out less. The `turnEnd` option still sets it.
+- **Bash under ctrl+o:** the whole command and all of its output, in the
+  tool rows' grey, as in the normal view, so a long one stays quiet.
+
 ## 0.10.0 (2026-11-27)
 
 - **ctrl+o:** tool calls and their output in the expanded transcript sit on

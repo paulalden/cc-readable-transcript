@@ -28,7 +28,8 @@ frame, and tool calls shrink to quiet one-line rows.
 - **Spacing:** a blank row after tool output, so replies don't crowd it.
 
 `ctrl+o` still shows the full, expanded transcript, Bash output included, with
-tool rows on the same line and tint.
+tool rows on the same line and tint. A Bash call there, its whole command
+and all its output, is in the tool rows' grey, so a long one stays quiet.
 
 ![A long reply](docs/long.png)
 
@@ -69,7 +70,7 @@ defaults are from [Nord](https://www.nordtheme.com).
 | `toolBackground`    | the tint behind tool rows and their output           | `#343942` |
 | `spinner`           | the frame around the spinner                         | `#ebcb8b` |
 | `spinnerBackground` | the tint behind the spinner                          | `#343942` |
-| `turnEnd`           | the frame around the "Worked for 12s" line           | `#a3be8c` |
+| `turnEnd`           | the frame around the "Worked for 12s" line           | `#464f62` |
 | `turnEndBackground` | the tint behind the "Worked for 12s" line            | `#323842` |
 | `done`              | a finished background task's line                    | `#a3be8c` |
 | `error`             | failed tool rows, and a failed task's line           | `#bf616a` |
@@ -110,7 +111,7 @@ light one:
   shade of its own.
 
 ```
-echo '{"prose":"ansi256(5)","prompt":"ansi256(4)","tool":"ansi256(8)","toolLine":"ansi256(3)","toolBackground":"ansi256(7)","spinner":"ansi256(3)","spinnerBackground":"ansi256(7)","turnEnd":"ansi256(2)","turnEndBackground":"ansi256(7)","done":"ansi256(2)","error":"ansi256(1)"}' \
+echo '{"prose":"ansi256(5)","prompt":"ansi256(4)","tool":"ansi256(8)","toolLine":"ansi256(3)","toolBackground":"ansi256(7)","spinner":"ansi256(3)","spinnerBackground":"ansi256(7)","turnEnd":"ansi256(8)","turnEndBackground":"ansi256(7)","done":"ansi256(2)","error":"ansi256(1)"}' \
   | claude plugin configure cc-readable-transcript@cc-readable-transcript --values-stdin
 ```
 
@@ -138,7 +139,7 @@ theme, added and removed diff lines both turn the same grey.
 
 For exact colours, point spare entries of your terminal's palette at them
 and use `ansi256(N)`. The `nord-kitty` theme and the options below use
-entries 17 to 31. In Kitty:
+entries 17 to 32. In Kitty:
 
 ```
 # kitty.conf
@@ -156,6 +157,7 @@ color28 #a3be8c
 color29 #bf616a
 color30 #343942
 color31 #323842
+color32 #464f62
 # Optional: inline code, which a Claude theme can't set.
 color153 #ebcb8b
 ```
@@ -175,7 +177,7 @@ Then in `~/.claude/settings.json`:
         "toolBackground": "ansi256(30)",
         "spinner": "ansi256(27)",
         "spinnerBackground": "ansi256(30)",
-        "turnEnd": "ansi256(28)",
+        "turnEnd": "ansi256(32)",
         "turnEndBackground": "ansi256(31)",
         "done": "ansi256(28)",
         "error": "ansi256(29)"

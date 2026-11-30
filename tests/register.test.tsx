@@ -464,8 +464,8 @@ test('the line left when a turn ends is framed in green, on a green tint above i
   // Claude Code's own line, in the tinted Box.
   expect(await shown(ui)).toBe('')
   expect(await tint(ui)).toBe('#323842')
-  expect(await bar(ui)).toBe('#a3be8c')
-  expect(await floor(ui)).toBe('#a3be8c')
+  expect(await bar(ui)).toBe('#464f62')
+  expect(await floor(ui)).toBe('#464f62')
   expect((await ui.find({ type: 'Text', text: /^└─/ }))?.props.backgroundColor).toBeUndefined()
   await ui.unmount()
 
@@ -548,27 +548,80 @@ test("Claude Code's own tool rows sit on the tool tint, under ctrl+o too", async
   await call.unmount()
 })
 
-test('under ctrl+o, Bash output is all shown, as Claude Code draws it', async ($, on) => {
+test('under ctrl+o, a Bash call shows its whole command, in the same quiet grey', async ($, on) => {
   engine(on)
-  const ui = await $.ui.mount({
-    plugin: PLUGIN,
-    surface: 'terminal',
-    component: 'ToolResult',
-    requestId: 'bash-expanded',
-    props: {
-      tool_use_id: 'bash-expanded',
-      tool: 'Bash',
-      output: { stdout: 'a\nb\nc\nd\ne', stderr: '' },
-      isErrored: false,
-      isExpanded: true,
-    },
-  })
+  const command = `grep -n "x" ${'a'.repeat(120)} | head\necho done`
+  const call = (requestId: string, props: { isErrored?: boolean; isRunning?: boolean }) =>
+    $.ui.mount({
+      plugin: PLUGIN,
+      surface: 'terminal',
+      component: 'ToolUse',
+      requestId,
+      props: {
+        tool_use_id: requestId,
+        tool: 'Bash',
+        input: { command, description: 'Find x' },
+        isRunning: false,
+        isErrored: false,
+        isInterrupted: false,
+        isExpanded: true,
+        ...props,
+      },
+    })
 
-  // Claude Code's own drawing, not the mod's first 3 lines.
-  expect(await shown(ui)).toBe('')
-  expect(await ui.find({ type: 'Text', text: /\+2 lines/ })).toBeUndefined()
+  const ui = await call('bash-call', {})
+  const row = await ui.find({ type: 'Text', text: /^Bash\(/ })
+
+  // Not cut to a line, as in the normal view, and not Claude Code's row.
+  expect(row?.text).toBe(`Bash(${command})`)
+  expect(row?.props.color).toBe('#616d85')
+  expect(await shown(ui)).toBeUndefined()
   expect(await tint(ui)).toBe('#343942')
+  expect(await bar(ui)).toBe('#ebcb8b')
   await ui.unmount()
+
+  const failed = await call('bash-failed', { isErrored: true })
+
+  expect((await failed.find({ type: 'Text', text: /^Bash\(/ }))?.props.color).toBe('#bf616a')
+  await failed.unmount()
+
+  const running = await call('bash-running', { isRunning: true })
+
+  expect((await running.find({ type: 'Text', text: /^Bash\(/ }))?.text).toBe(`Bash(${command}) …`)
+  await running.unmount()
+})
+
+test('under ctrl+o, Bash output is all shown, in the same quiet grey', async ($, on) => {
+  engine(on)
+  const expanded = (requestId: string, output: unknown) =>
+    $.ui.mount({
+      plugin: PLUGIN,
+      surface: 'terminal',
+      component: 'ToolResult',
+      requestId,
+      props: { tool_use_id: requestId, tool: 'Bash', output, isErrored: false, isExpanded: true },
+    })
+
+  const ui = await expanded('bash-expanded', {
+    stdout: '\na\n\nb\tc  \nd\ne\n\n',
+    stderr: 'warning: f\n',
+  })
+  const all = await ui.find({ type: 'Text', text: /^a\n/ })
+
+  // Every line, blank ones between kept, none at the ends; not the first 3.
+  expect(all?.text).toBe('a\n\nb    c\nd\ne\nwarning: f')
+  expect(all?.props.color).toBe('#616d85')
+  expect(await ui.find({ type: 'Text', text: /\+\d+ lines/ })).toBeUndefined()
+  expect(await shown(ui)).toBeUndefined()
+  expect(await tint(ui)).toBe('#343942')
+  expect(await bar(ui)).toBe('#ebcb8b')
+  await ui.unmount()
+
+  // Nothing printed: Claude Code's own drawing, "(No output)".
+  const empty = await expanded('bash-empty', { stdout: '', stderr: '' })
+
+  expect(await shown(empty)).toBe('')
+  await empty.unmount()
 })
 
 test("under tmux, Claude Code's own tool rows take the grey tint", async ($, on) => {

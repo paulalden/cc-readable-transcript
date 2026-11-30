@@ -1,6 +1,6 @@
 {
   "name": "cc-readable-transcript",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Frames Claude's replies, your messages and the spinner with thin coloured lines, and draws tool calls as quiet one-line rows, so replies stand out from tool noise.",
   "author": {
     "name": "Paul Alden"
@@ -53,7 +53,7 @@
       "type": "string",
       "title": "Turn end colour",
       "description": "The line framing the line left when a turn ends (\"Worked for 12s\"). A hex code, a colour name or ansi256(N).",
-      "default": "#a3be8c"
+      "default": "#464f62"
     },
     "turnEndBackground": {
       "type": "string",

@@ -25,7 +25,7 @@ const DEFAULTS = {
   spinnerBackground: '#343942',
   // The line left when a turn ends: green, as the turn is done, and apart
   // from the yellow of tool rows.
-  turnEnd: '#a3be8c',
+  turnEnd: '#464f62',
   // Behind it: 3% of Nord green over Nord's background, as the tool rows'
   // tint is of Nord yellow.
   turnEndBackground: '#323842',
@@ -186,6 +186,30 @@ const bashLines = (output: unknown): string[] | null => {
     .split('\n')
     .map(line => line.trimEnd())
     .filter(Boolean)
+}
+
+// All of a Bash call's output, for ctrl+o: blank lines kept between lines,
+// none at the ends; tabs as spaces, which the terminal's layout can measure.
+const bashAll = (output: unknown): string | null => {
+  const result = output as { stdout?: unknown; stderr?: unknown } | null
+
+  if (!result || typeof result.stdout !== 'string') {
+    return null
+  }
+
+  const stderr = typeof result.stderr === 'string' ? result.stderr : ''
+  const text = [result.stdout, stderr]
+    .map(part =>
+      part
+        .split('\n')
+        .map(line => line.trimEnd().replace(/\t/g, '    '))
+        .join('\n')
+        .replace(/^\n+|\n+$/g, ''),
+    )
+    .filter(part => part !== '')
+    .join('\n')
+
+  return text === '' ? null : text
 }
 
 type Ui = Elements[RenderSurface]
@@ -477,6 +501,31 @@ export const register: Register = (on, options) => {
   // the ⏺ below the blank row it opens with.
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
     const ui = $.ui.resolve(e)
+    const { tool, isRunning, isErrored, isInterrupted } = e.props
+    const color = isErrored || isInterrupted ? ERROR : TOOL
+    const suffix = isRunning ? ' …' : isInterrupted ? ' (interrupted)' : ''
+    const command = (e.props.input as { command?: unknown } | undefined)?.command
+
+    // ctrl+o on a Bash call: the whole command, in the same grey as its
+    // output, below the blank row Claude Code's own row opens with.
+    if (e.props.isExpanded && e.surface === 'terminal' && tool === 'Bash' && typeof command === 'string') {
+      const tint = await tintFor($, TOOL_BACKGROUND, DEFAULTS.toolBackground, seen)
+      const { Box, Text } = ui
+
+      return (
+        <Box flexDirection="column">
+          <Box height={OPENING_ROWS} />
+          <Box flexDirection="column">
+            <Box paddingLeft={2} backgroundColor={tint}>
+              <Text color={color} backgroundColor={tint}>
+                {tool}({command.replace(/\t/g, '    ')}){suffix}
+              </Text>
+            </Box>
+            {edge(ui, TOOL_LINE, 0)}
+          </Box>
+        </Box>
+      )
+    }
 
     if (e.props.isExpanded) {
       const drawn = await next(e)
@@ -492,9 +541,6 @@ export const register: Register = (on, options) => {
 
     const tint = await tintFor($, TOOL_BACKGROUND, DEFAULTS.toolBackground, seen)
     const { Box, Text } = ui
-    const { tool, isRunning, isErrored, isInterrupted } = e.props
-    const color = isErrored || isInterrupted ? ERROR : TOOL
-    const suffix = isRunning ? ' …' : isInterrupted ? ' (interrupted)' : ''
 
     // The Text carries the tint too: a Box's tint fills only the cells nothing
     // is drawn in.
@@ -512,15 +558,33 @@ export const register: Register = (on, options) => {
 
   // Tool output, with a blank row after it, as a reply starts on the row
   // after whatever is above it, and the tool's line down the left, on the
-  // tint. Bash output: the first few lines in grey; ctrl+o shows it all.
-  // Other tools: Claude Code's own drawing, on the tint in the terminal.
+  // tint. Bash output: the first few lines in grey; ctrl+o shows it all,
+  // in the same grey, so a long output stays quiet. Other tools: Claude
+  // Code's own drawing, on the tint in the terminal.
   on('ui.render', { component: 'ToolResult' }, async ($, e, next) => {
     const ui = $.ui.resolve(e)
     const { Box, Text } = ui
-    const lines =
-      e.props.tool === 'Bash' && !e.props.isExpanded
-        ? bashLines(e.props.output)
-        : null
+    const isBash = e.props.tool === 'Bash'
+    const all = isBash && e.props.isExpanded ? bashAll(e.props.output) : null
+
+    if (all !== null) {
+      const tint = await tintFor($, TOOL_BACKGROUND, DEFAULTS.toolBackground, seen)
+
+      return (
+        <Box flexDirection="column" marginBottom={1}>
+          <Box flexDirection="column">
+            <Box flexDirection="column" paddingLeft={4} backgroundColor={tint}>
+              <Text color={TOOL} backgroundColor={tint}>
+                {all}
+              </Text>
+            </Box>
+            {edge(ui, TOOL_LINE, 0)}
+          </Box>
+        </Box>
+      )
+    }
+
+    const lines = isBash && !e.props.isExpanded ? bashLines(e.props.output) : null
 
     if (lines === null) {
       const drawn = await next(e)
