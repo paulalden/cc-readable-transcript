@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0 (2026-12-02)
+
+- **Messages from other agents under ctrl+o:** drawn as markdown, bold,
+  code and fences as in Claude's replies, under the line naming who sent
+  them, with the tool rows' grey line down the left. Folded, they stay
+  Claude Code's one line.
+
 ## 0.11.0 (2026-11-30)
 
 - **Turn end:** the line around "Worked for 12s" is grey, `#464f62`, not

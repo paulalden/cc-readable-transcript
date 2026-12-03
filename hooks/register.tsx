@@ -422,7 +422,31 @@ export const register: Register = (on, options) => {
   // stand out from Claude's replies.
   on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
     const ui = $.ui.resolve(e)
-    const { Box } = ui
+    const { Box, Text, Markdown } = ui
+    const from = e.props.from
+
+    // A message from another agent, a teammate or another session, in full
+    // under ctrl+o: its markdown drawn as Claude's replies are, under the
+    // line naming who sent it, with the tool rows' grey line down the left
+    // in place of the ›. A teammate block of several senders has no one
+    // name, and stays as Claude Code draws it.
+    if (
+      from !== undefined &&
+      e.props.isExpanded &&
+      e.surface === 'terminal' &&
+      !MINE.has(e.props.origin.kind)
+    ) {
+      return (
+        <Box flexDirection="column" marginTop={OPENING_ROWS} marginBottom={1}>
+          <Text dimColor>› Message from {from.name}</Text>
+          <Box flexDirection="column" paddingLeft={2}>
+            <Markdown text={stripControl(e.props.text)} />
+          </Box>
+          {edge(ui, TOOL, 0)}
+        </Box>
+      )
+    }
+
     const drawn = await next(e)
 
     // Anything else: as the engine draws it, with a blank row after, as a

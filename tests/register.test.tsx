@@ -164,6 +164,41 @@ test('your message gets its own colour of frame', async ($, on) => {
   await ui.unmount()
 })
 
+test("another agent's message, in full under ctrl+o, is drawn as markdown under who sent it", async ($, on) => {
+  engine(on)
+  const props = {
+    text: '- **Marker pinned:** `asana.marker`\n\n```\n M a.sh\n```',
+    origin: { kind: 'unclassified' },
+    from: { name: 'general-purpose' },
+  } as const
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'UserMessage',
+    requestId: 'agent-expanded',
+    props: { ...props, isExpanded: true },
+  })
+
+  expect((await ui.find({ type: 'Markdown' }))?.text).toBe(props.text)
+  expect((await ui.find({ type: 'Text', text: /Message from/ }))?.text).toBe('› Message from general-purpose')
+  expect(await bar(ui)).toBe('#616d85')
+  expect(await shown(ui)).toBeUndefined()
+  await ui.unmount()
+
+  // Folded: Claude Code's one line naming the sender.
+  const folded = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'UserMessage',
+    requestId: 'agent-folded',
+    props: { ...props, isExpanded: false },
+  })
+
+  expect(await shown(folded)).toBe(props.text)
+  expect(await folded.find({ type: 'Markdown' })).toBeUndefined()
+  await folded.unmount()
+})
+
 test("a background task's notice gets a green or red line, and nothing else does", async ($, on) => {
   engine(on)
   const cases = [

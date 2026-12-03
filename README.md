@@ -21,6 +21,9 @@ frame, and tool calls shrink to quiet one-line rows.
 - **Other tool output:** rows Claude Code draws itself, such as "Read 2 files"
   and edit diffs, on the same line and tint. Diffs keep their own colours.
 - **Background task notices:** a green line when the task finished, red when it failed or was stopped.
+- **Messages from other agents, under ctrl+o:** drawn as markdown, as
+  Claude's replies are, under the line naming who sent them, with the tool
+  rows' grey line down the left.
 - **No jump while Claude writes:** a reply is drawn once, when it is complete.
   The cost: you don't see it appear line by line. Until it is done, only the
   spinner moves.

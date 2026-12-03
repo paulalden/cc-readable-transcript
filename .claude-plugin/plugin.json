@@ -1,6 +1,6 @@
 {
   "name": "cc-readable-transcript",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Frames Claude's replies, your messages and the spinner with thin coloured lines, and draws tool calls as quiet one-line rows, so replies stand out from tool noise.",
   "author": {
     "name": "Paul Alden"
