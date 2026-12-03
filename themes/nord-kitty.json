@@ -2,7 +2,7 @@
   "name": "Nord (Kitty palette)",
   "base": "dark",
   "overrides": {
-    "permission": "#ebcb8b",
+    "permission": "ansi256(33)",
     "userMessageBackground": "ansi256(17)",
     "text": "ansi256(18)",
     "diffAdded": "ansi256(23)",

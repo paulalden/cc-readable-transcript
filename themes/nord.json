@@ -2,7 +2,7 @@
   "name": "Nord",
   "base": "dark",
   "overrides": {
-    "permission": "#ebcb8b",
+    "permission": "#d08770",
     "userMessageBackground": "#333a47",
     "text": "#929cb0",
     "diffAdded": "#2e4440",

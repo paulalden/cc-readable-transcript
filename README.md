@@ -126,7 +126,9 @@ The plugin also brings a Claude theme, Nord, which the screenshots use:
 
 - **Your messages:** a grey background and dimmer text.
 - **Diffs:** GitHub's dark tints, softer than the default red and green.
-- **Permission prompts:** Nord yellow.
+- **Inline code and permission prompts:** Nord orange, `#d08770`: file
+  names and values stand out from the prose. Claude Code colours both with
+  its `permission` key. The Kitty theme names slot 33, `ansi256(33)`.
 
 Pick it in `/theme`, or in `~/.claude/settings.json`:
 
