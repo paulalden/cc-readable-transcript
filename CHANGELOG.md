@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.13.0 (2026-12-07)
+
+- **Section separators:** a line of `=` after a blank line, with an
+  optional line of `-` under it, is drawn as a faint rule across the
+  reply's frame, not as the characters: its `├` in the frame's colour, the
+  line in Nord grey11, the new `separator` option. A heading underlined
+  with `=`, and anything in a code block, are left alone.
+
 ## 0.12.0 (2026-12-02)
 
 - **Messages from other agents under ctrl+o:** drawn as markdown, bold,

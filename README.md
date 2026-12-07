@@ -9,6 +9,9 @@ frame, and tool calls shrink to quiet one-line rows.
 ## What it changes
 
 - **Claude's replies:** a line down the left and along the bottom.
+- **Sections in a reply:** a line of `=` after a blank line, with an
+  optional line of `-` under it, becomes a faint rule across the frame, its
+  ├ joined to the line down the left.
 - **Your messages:** the same frame, in another colour.
 - **The spinner:** framed in yellow, on the tool rows' faint yellow tint,
   while a turn runs.
@@ -77,6 +80,7 @@ defaults are from [Nord](https://www.nordtheme.com).
 | `turnEndBackground` | the tint behind the "Worked for 12s" line            | `#323842` |
 | `done`              | a finished background task's line                    | `#a3be8c` |
 | `error`             | failed tool rows, and a failed task's line           | `#bf616a` |
+| `separator`         | the rule between a reply's sections, past its ├      | `#464f62` |
 
 Or from a shell:
 

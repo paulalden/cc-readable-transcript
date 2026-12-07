@@ -31,6 +31,9 @@ const DEFAULTS = {
   turnEndBackground: '#323842',
   done: '#a3be8c',
   error: '#bf616a',
+  // The rule between a reply's sections, past its ├: Nord grey11, so it
+  // parts them without competing with the frame.
+  separator: '#464f62',
 }
 
 type Colours = typeof DEFAULTS
@@ -127,6 +130,42 @@ const stripControl = (text: string): string =>
     .replace(/\u001b\[[0-9;:]*[A-Za-z]/g, '')
     // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '')
+
+// A reply's heavy separators: a line of = after a blank line, and the line
+// of - under it if there is one. Not = under text, which is a heading's
+// underline, nor anything in a code block.
+const SEPARATOR = /^={3,}[ \t]*$/
+const UNDERLINE = /^-{3,}[ \t]*$/
+const FENCE = /^[ \t]*(```|~~~)/
+
+// The reply's text cut at its separators, each part trimmed and none empty;
+// undefined for a reply with none.
+const sectionsOf = (text: string): string[] | undefined => {
+  const lines = text.split('\n')
+  const sections: string[][] = [[]]
+  let isFenced = false
+  let isCut = false
+
+  for (let at = 0; at < lines.length; at += 1) {
+    const line = lines[at] ?? ''
+
+    if (FENCE.test(line)) isFenced = !isFenced
+
+    if (!isFenced && SEPARATOR.test(line) && (lines[at - 1] ?? '').trim() === '') {
+      if (UNDERLINE.test(lines[at + 1] ?? '')) at += 1
+
+      sections.push([])
+      isCut = true
+      continue
+    }
+
+    sections[sections.length - 1]?.push(line)
+  }
+
+  return isCut
+    ? sections.map(part => part.join('\n').trim()).filter(part => part !== '')
+    : undefined
+}
 
 // A reply stopped with Esc gets no last chunk, so Claude Code draws it with
 // empty text: use what was held back. One reply is written at a time, so it
@@ -308,6 +347,7 @@ export const register: Register = (on, options) => {
     turnEndBackground: TURN_END_BACKGROUND,
     done: DONE,
     error: ERROR,
+    separator: SEPARATOR_LINE,
   } = colours(options)
 
   // Whether Claude Code is drawing under tmux, once asked.
@@ -366,7 +406,7 @@ export const register: Register = (on, options) => {
   // message's bottom line, closes it off.
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
     const ui = $.ui.resolve(e)
-    const { Box, Text } = ui
+    const { Box, Text, Markdown } = ui
 
     // The text Claude wrote between tool calls, collapsed to one row: the
     // line alone, over its ⏺, with no bottom line.
@@ -386,16 +426,48 @@ export const register: Register = (on, options) => {
     // A rewritten text may hold no control characters.
     const body = stripControl(stamp ? text.slice(stamp[0].length) : text)
     const time = stamp?.[1]?.slice(1, -1)
-    const drawn = await next({ ...e, props: { ...e.props, text: body } })
+    const sections = e.surface === 'terminal' ? sectionsOf(body) : undefined
+
+    // With separators: each section drawn as Claude Code draws a reply's
+    // text, and a faint rule across the frame between them, joined to the
+    // line down the left. The line goes first, so the rule paints its ├
+    // over it.
+    const framed =
+      sections === undefined ? (
+        // Pulled up over the blank row the engine's drawing opens with, so
+        // the text starts on the row after whatever is above it.
+        <Box flexDirection="column" marginTop={-OPENING_ROWS}>
+          {await next({ ...e, props: { ...e.props, text: body } })}
+          {edge(ui, PROSE)}
+        </Box>
+      ) : (
+        <Box flexDirection="column">
+          {edge(ui, PROSE, 0)}
+          {sections.map((section, at) => (
+            <Box key={`section ${at}`} flexDirection="column">
+              {/* The ├ in the frame's colour; the line past it quieter, in a
+                  Box of its own, so it is clipped at the pane's edge. */}
+              {at === 0 ? null : (
+                <Box flexDirection="row" height={1} marginY={1}>
+                  <Box flexShrink={0}>
+                    <Text color={PROSE}>├</Text>
+                  </Box>
+                  <Box width={0} flexGrow={1} height={1} overflow="hidden">
+                    <Text color={SEPARATOR_LINE}>{FLOOR}</Text>
+                  </Box>
+                </Box>
+              )}
+              <Box paddingLeft={2}>
+                <Markdown text={section} />
+              </Box>
+            </Box>
+          ))}
+        </Box>
+      )
 
     return (
       <Box flexDirection="column">
-        {/* Pulled up over the blank row the engine's drawing opens with,
-            so the text starts on the row after whatever is above it. */}
-        <Box flexDirection="column" marginTop={-OPENING_ROWS}>
-          {drawn}
-          {edge(ui, PROSE)}
-        </Box>
+        {framed}
         {/* The line fills what the time leaves: in a Box of its own, so it
             breaks at that Box's end rather than moving below, and is
             clipped. The time's Box keeps its width. */}

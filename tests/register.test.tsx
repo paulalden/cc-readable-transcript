@@ -76,6 +76,63 @@ test('a reply gets a line down the left and along the bottom', async ($, on) => 
   await ui.unmount()
 })
 
+test("a reply's heavy separators are rules across its frame, joined to its line", async ($, on) => {
+  engine(on)
+  const heavy = `${'='.repeat(60)}\n${'-'.repeat(60)}`
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'AssistantMessage',
+    requestId: 'sections',
+    props: { text: `TL;DR: **done**\n\n${heavy}\n\n## What changed\n\n- one\n\n${heavy}\n\nNext: ship it`, isFirstOfReply: true },
+  })
+  const sections = (await ui.findAll({ type: 'Markdown' })).map(found => (found as { text: string }).text)
+  const joins = (await ui.findAll({ type: 'Text', text: /^├$/ })).map(found => found.props.color)
+  const lines = (await ui.findAll({ type: 'Text', text: /^─{20}/ })).map(found => found.props.color)
+
+  expect(sections).toEqual(['TL;DR: **done**', '## What changed\n\n- one', 'Next: ship it'])
+  // Each rule: its ├ in the frame's colour, the line past it faint.
+  expect(joins).toEqual(['#c895bf', '#c895bf'])
+  expect(lines).toEqual(['#464f62', '#464f62'])
+  expect(await bar(ui)).toBe('#c895bf')
+  expect(await floor(ui)).toBe('#c895bf')
+  // Drawn by the mod, not Claude Code: the = and - are gone.
+  expect(await shown(ui)).toBeUndefined()
+  await ui.unmount()
+})
+
+test('the separator colour is an option', { options: { separator: 'ansi256(32)' } }, async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'AssistantMessage',
+    requestId: 'separator-option',
+    props: { text: 'One\n\n=====\n\nTwo', isFirstOfReply: true },
+  })
+
+  expect((await ui.find({ type: 'Text', text: /^─{20}/ }))?.props.color).toBe('ansi256(32)')
+  await ui.unmount()
+})
+
+test('a heading underlined with =, or = in a code block, is no separator', async ($, on) => {
+  engine(on)
+
+  for (const text of ['Title\n=====\n\nBody', 'See:\n\n```\n\n=====\n```']) {
+    const ui = await $.ui.mount({
+      plugin: PLUGIN,
+      surface: 'terminal',
+      component: 'AssistantMessage',
+      requestId: `not-${text.length}`,
+      props: { text, isFirstOfReply: true },
+    })
+
+    expect(await shown(ui), text).toBe(text)
+    expect(await ui.find({ type: 'Markdown' }), text).toBeUndefined()
+    await ui.unmount()
+  }
+})
+
 test('a colour set in the options is used', { options: { prose: 'ansi256(19)' } }, async ($, on) => {
   engine(on)
   const ui = await $.ui.mount({

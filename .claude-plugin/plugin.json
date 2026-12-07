@@ -1,6 +1,6 @@
 {
   "name": "cc-readable-transcript",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Frames Claude's replies, your messages and the spinner with thin coloured lines, and draws tool calls as quiet one-line rows, so replies stand out from tool noise.",
   "author": {
     "name": "Paul Alden"
@@ -48,6 +48,12 @@
       "title": "Spinner background",
       "description": "The faint tint behind the spinner while a turn runs. A hex code, a colour name or ansi256(N).",
       "default": "#343942"
+    },
+    "separator": {
+      "type": "string",
+      "title": "Separator colour",
+      "description": "The rule between a reply's sections, past its ├ in the frame's colour. A hex code, a colour name or ansi256(N).",
+      "default": "#464f62"
     },
     "turnEnd": {
       "type": "string",
