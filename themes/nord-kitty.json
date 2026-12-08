@@ -3,6 +3,9 @@
   "base": "dark",
   "overrides": {
     "permission": "ansi256(33)",
+    "planMode": "ansi256(20)",
+    "autoAccept": "ansi256(34)",
+    "warning": "ansi256(27)",
     "userMessageBackground": "ansi256(17)",
     "text": "ansi256(18)",
     "diffAdded": "ansi256(23)",

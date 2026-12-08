@@ -24,7 +24,10 @@ const engine = (
   env: Record<string, string> = {},
 ): void => {
   mock.env(on, env)
-  on('ui.render', ($, e) => {
+  on('ui.render', ($, e, next) => {
+    // A question dialog is Claude Code's own drawing, which no hook replaces.
+    if (e.component === 'AskUserQuestion') return next(e)
+
     const { Text } = $.ui.resolve(e)
     const props = e.props as { text?: unknown }
 
@@ -163,6 +166,178 @@ test("a plan file's separators are written as rules, as its approval dialog show
   // An edit's old text too, so it matches the file as written.
   expect(seen[2]?.old_string).toBe(`${rule}\n\n## Structure`)
   expect(seen[2]?.new_string).toBe(`${rule}\n\n## Shape`)
+})
+
+test('each tool row starts with a glyph for its kind of tool', async ($, on) => {
+  engine(on)
+
+  for (const [tool, input, icon] of [
+    ['Read', { file_path: '/work/a.rb' }, '◆'],
+    ['Edit', { file_path: '/work/a.rb' }, '✎'],
+    ['WebSearch', { query: 'nord' }, '⇣'],
+    ['mcp__thing__do', {}, '›'],
+  ] as const) {
+    const ui = await $.ui.mount({
+      plugin: PLUGIN,
+      surface: 'terminal',
+      component: 'ToolUse',
+      requestId: `icon-${tool}`,
+      props: { tool_use_id: 'toolu_1', tool, input, isRunning: false, isErrored: false, isInterrupted: false },
+    })
+
+    expect((await ui.find({ type: 'Text' }))?.text.startsWith(`${icon} ${tool}(`), tool).toBe(true)
+    await ui.unmount()
+  }
+})
+
+test('a closed code block sits on its own tint, its language at the right; an open one as drawn', async ($, on) => {
+  engine(on)
+  const block = async (isClosed: boolean, language: string) => {
+    const ui = await $.ui.mount({
+      plugin: PLUGIN,
+      surface: 'terminal',
+      component: 'CodeBlock',
+      requestId: `code-${isClosed}-${language}`,
+      props: { language, source: 'puts 1', isClosed },
+    })
+    const label = (await ui.find({ type: 'Text', text: /^ruby / }))?.props
+    const tinted = (await ui.findAll({ type: 'Box' })).some(found => found.props.backgroundColor === '#333a47')
+    await ui.unmount()
+
+    return { label, tinted }
+  }
+
+  expect(await block(true, 'ruby')).toEqual({ label: { color: '#616d85', backgroundColor: '#333a47' }, tinted: true })
+  expect((await block(true, '')).label).toBeUndefined()
+  expect(await block(false, 'ruby')).toEqual({ label: undefined, tinted: false })
+})
+
+test('a notice under the welcome is a quiet line after a ›', async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'InfoNotice',
+    requestId: 'notice',
+    props: { text: 'Model from settings', command: '/model' },
+  })
+
+  expect((await ui.find({ type: 'Text' }))?.text).toBe('› Model from settings /model')
+  expect((await ui.find({ type: 'Text' }))?.props.color).toBe('#616d85')
+  await ui.unmount()
+})
+
+test("the welcome is framed as a reply, with the repository's branch, state and last commit", async ($, on) => {
+  engine(on, () => ({}), { HOME: '/home/me' })
+  const asked: string[][] = []
+  on('process.run', (_, e) => {
+    asked.push([...e.argv])
+    const stdout = e.argv.includes('rev-parse') ? 'main\n' : e.argv.includes('status') ? ' M a.rb\n' : 'abc1234 Fix the thing\n'
+
+    return { value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  const welcome = async (cwd: string, isLive: boolean, id: string) => {
+    const ui = await $.ui.mount({
+      plugin: PLUGIN,
+      surface: 'terminal',
+      component: 'Welcome',
+      requestId: id,
+      props: { version: '2.1.330', model: 'Opus 5.5', plan: 'Claude Max', cwd, agent: null, isLive },
+    })
+    const texts = (await ui.findAll({ type: 'Text' })).map(found => found.text)
+    const line = await bar(ui)
+    await ui.unmount()
+
+    return { texts, line }
+  }
+
+  const live = await welcome('~/work', true, 'welcome-live')
+
+  expect(live.texts).toEqual(expect.arrayContaining(['Claude Code', ' v2.1.330', 'Opus 5.5 · Claude Max', '~/work', '● main', ' · abc1234 Fix the thing']))
+  expect(live.line).toBe('#c895bf')
+  // git asked in the folder the ~ names.
+  expect(asked[0]).toEqual(['git', '-C', '/home/me/work', 'rev-parse', '--abbrev-ref', 'HEAD'])
+
+  // A copy of the header asks no git; a hidden folder shows none.
+  const before = asked.length
+  const copy = await welcome('~/elsewhere', false, 'welcome-copy')
+  const hidden = await welcome('', true, 'welcome-hidden')
+
+  expect(asked.length).toBe(before)
+  expect(copy.texts.some(text => text.includes('main'))).toBe(false)
+  expect(hidden.texts.some(text => text.includes('main') || text.includes('~'))).toBe(false)
+})
+
+test("a sectioned reply's code fences sit on the code tint, labelled, and no text is lost", async ($, on) => {
+  engine(on)
+  const fence = '```'
+  const first = [
+    'Run it:',
+    `${fence}bash`,
+    '# a comment, not a heading',
+    '#!/bin/sh',
+    'echo hi',
+    fence,
+    '- a list with a fence in it:',
+    `  ${fence}`,
+    '  indented, so text',
+    `  ${fence}`,
+    '| a | b |',
+    '| --- | --- |',
+    '| 1 | 2 |',
+  ].join('\n')
+  const second = ['````md', `${fence}ruby`, 'puts 1', fence, '````', 'After it.'].join('\n')
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'AssistantMessage',
+    requestId: 'fences',
+    props: { text: `${first}\n\n${'='.repeat(20)}\n\n${second}`, isFirstOfReply: true },
+  })
+  const parts = (await ui.findAll({ type: 'Markdown' })).map(found => (found as { text: string }).text)
+  const labels = (await ui.findAll({ type: 'Text', text: /^(bash|md) $/ })).map(found => found.text)
+  const tinted = (await ui.findAll({ type: 'Box' })).filter(found => found.props.backgroundColor === '#333a47').length
+
+  expect(parts).toEqual([
+    'Run it:',
+    [`${fence}bash`, '# a comment, not a heading', '#!/bin/sh', 'echo hi', fence].join('\n'),
+    ['- a list with a fence in it:', `  ${fence}`, '  indented, so text', `  ${fence}`, '| a | b |', '| --- | --- |', '| 1 | 2 |'].join('\n'),
+    ['````md', `${fence}ruby`, 'puts 1', fence, '````'].join('\n'),
+    'After it.',
+  ])
+  // Nothing lost: the parts, joined, are the sections.
+  expect(parts.slice(0, 3).join('\n')).toBe(first)
+  expect(parts.slice(3).join('\n')).toBe(second)
+  expect(labels).toEqual(['bash ', 'md '])
+  expect(tinted).toBe(2)
+  await ui.unmount()
+})
+
+test('a question Claude asks gets a line above its dialog, in the frame colour', async ($, on) => {
+  engine(on)
+
+  for (const [questions, label] of [
+    [[{ question: 'Which?' }], 'Question'],
+    [[{ question: 'Which?' }, { question: 'And?' }], '2 questions'],
+  ] as const) {
+    const ui = await $.ui.mount({
+      plugin: PLUGIN,
+      surface: 'terminal',
+      component: 'AskUserQuestion',
+      requestId: `ask-${label}`,
+      props: { tool: 'AskUserQuestion', questions: [...questions] },
+    })
+    const texts = (await ui.findAll({ type: 'Text' })).map(found => [found.text, found.props.color])
+
+    expect(texts[0]).toEqual(['│ ', '#c895bf'])
+    expect(texts[1]).toEqual([label, '#c895bf'])
+    // Claude Code's dialog, once, last: below the line.
+    const types = (await ui.findAll({})).map(found => (found as unknown as { type?: string }).type)
+
+    expect(types.filter(type => type === 'engine')).toEqual(['engine'])
+    expect(types[types.length - 1]).toBe('engine')
+    await ui.unmount()
+  }
 })
 
 test('a colour set in the options is used', { options: { prose: 'ansi256(19)' } }, async ($, on) => {
@@ -342,16 +517,16 @@ test('a tool call is one grey row on the tint, red when it failed', async ($, on
   }
 
   expect(await row({})).toEqual({
-    text: 'Bash(npm test)',
+    text: '$ Bash(npm test)',
     colour: '#616d85',
     tint: '#343942',
     line: '#ebcb8b',
   })
-  expect(await row({ isRunning: true })).toMatchObject({ text: 'Bash(npm test) …', colour: '#616d85' })
-  expect(await row({ isErrored: true })).toMatchObject({ text: 'Bash(npm test)', colour: '#bf616a' })
+  expect(await row({ isRunning: true })).toMatchObject({ text: '$ Bash(npm test) …', colour: '#616d85' })
+  expect(await row({ isErrored: true })).toMatchObject({ text: '$ Bash(npm test)', colour: '#bf616a' })
 
   const long = await row({ command: 'x'.repeat(150) })
-  expect(long.text).toBe(`Bash(${'x'.repeat(99)}…)`)
+  expect(long.text).toBe(`$ Bash(${'x'.repeat(99)}…)`)
 })
 
 test('Bash output shows its first 3 lines, then a count of the rest', async ($, on) => {
@@ -694,10 +869,10 @@ test('under ctrl+o, a Bash call shows its whole command, in the same quiet grey'
     })
 
   const ui = await call('bash-call', {})
-  const row = await ui.find({ type: 'Text', text: /^Bash\(/ })
+  const row = await ui.find({ type: 'Text', text: /^\$ Bash\(/ })
 
   // Not cut to a line, as in the normal view, and not Claude Code's row.
-  expect(row?.text).toBe(`Bash(${command})`)
+  expect(row?.text).toBe(`$ Bash(${command})`)
   expect(row?.props.color).toBe('#616d85')
   expect(await shown(ui)).toBeUndefined()
   expect(await tint(ui)).toBe('#343942')
@@ -706,12 +881,12 @@ test('under ctrl+o, a Bash call shows its whole command, in the same quiet grey'
 
   const failed = await call('bash-failed', { isErrored: true })
 
-  expect((await failed.find({ type: 'Text', text: /^Bash\(/ }))?.props.color).toBe('#bf616a')
+  expect((await failed.find({ type: 'Text', text: /^\$ Bash\(/ }))?.props.color).toBe('#bf616a')
   await failed.unmount()
 
   const running = await call('bash-running', { isRunning: true })
 
-  expect((await running.find({ type: 'Text', text: /^Bash\(/ }))?.text).toBe(`Bash(${command}) …`)
+  expect((await running.find({ type: 'Text', text: /^\$ Bash\(/ }))?.text).toBe(`$ Bash(${command}) …`)
   await running.unmount()
 })
 

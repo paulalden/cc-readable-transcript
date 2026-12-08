@@ -15,6 +15,18 @@ frame, and tool calls shrink to quiet one-line rows.
 - **Sections in a plan:** Claude Code shows a plan for approval from its
   file, in a dialog no mod draws, so the same separators are written into
   a plan file under `~/.claude/plans/` as a plain line of `─`.
+- **Code blocks:** on a tint of their own, their language at the right of
+  a row above them, in a reply with sections too.
+- **Questions:** a `Question` line above the dialog, in the frame's
+  colour. Claude Code draws the dialog itself; a mod draws only above it.
+- **Tool icons:** each tool row starts with a glyph for its kind of tool:
+  `$` Bash, `◆` reading and searching, `✎` writing and editing, `⇣` the
+  web, `◇` agents, `✦` skills, `›` the rest.
+- **The welcome:** framed as a reply: the version, model and plan, the
+  folder, and the repository's branch, ● with changes not yet committed or
+  ✔ without, and its last commit. No folder or git where the logo hides
+  the folder.
+- **Notices under the welcome:** quiet grey lines after a `›`.
 - **Your messages:** the same frame, in another colour.
 - **The spinner:** framed in yellow, on the tool rows' faint yellow tint,
   while a turn runs.
@@ -84,6 +96,7 @@ defaults are from [Nord](https://www.nordtheme.com).
 | `done`              | a finished background task's line                    | `#a3be8c` |
 | `error`             | failed tool rows, and a failed task's line           | `#bf616a` |
 | `separator`         | the rule between a reply's sections, past its ├      | `#464f62` |
+| `codeBackground`    | the tint behind a code block in a reply              | `#333a47` |
 
 Or from a shell:
 
@@ -135,6 +148,8 @@ The plugin also brings a Claude theme, Nord, which the screenshots use:
 - **Diffs:** GitHub's dark tints, softer than the default red and green.
 - **Permission prompts:** Nord orange, `#d08770`. The Kitty theme names
   slot 33, `ansi256(33)`.
+- **Mode labels:** plan mode in Nord frost, accept edits in Nord purple,
+  auto mode in Nord yellow. The Kitty theme names slots 20, 34 and 27.
 - **Inline code is not the theme's:** Claude Code draws it in xterm colour
   153 whatever the theme says. To change it, remap 153 in your terminal, as
   Kitty's `color153 #d08770` does for Nord orange.

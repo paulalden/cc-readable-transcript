@@ -3,6 +3,9 @@
   "base": "dark",
   "overrides": {
     "permission": "#d08770",
+    "planMode": "#88c0d0",
+    "autoAccept": "#b48ead",
+    "warning": "#ebcb8b",
     "userMessageBackground": "#333a47",
     "text": "#929cb0",
     "diffAdded": "#2e4440",

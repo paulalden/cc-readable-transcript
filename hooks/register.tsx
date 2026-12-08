@@ -1,5 +1,6 @@
 import type {
   Elements,
+  EngineInterface,
   PluginOptions,
   Register,
   RenderElement,
@@ -34,6 +35,9 @@ const DEFAULTS = {
   // The rule between a reply's sections, past its ├: Nord grey11, so it
   // parts them without competing with the frame.
   separator: '#464f62',
+  // Behind a code block in a reply: Nord grey13, as behind your messages,
+  // a step up from the background.
+  codeBackground: '#333a47',
 }
 
 type Colours = typeof DEFAULTS
@@ -81,6 +85,8 @@ const colours = (options: PluginOptions): Colours => {
 // ones clashed.
 const MAX_ROWS = 400
 const MAX_COLUMNS = 400
+// How long git may take to answer for the welcome.
+const GIT_MS = 3_000
 const BAR = Array(MAX_ROWS).fill('│').join('\n')
 const FLOOR = '─'.repeat(MAX_COLUMNS)
 
@@ -165,6 +171,110 @@ const sectionsOf = (text: string): string[] | undefined => {
   return isCut
     ? sections.map(part => part.join('\n').trim()).filter(part => part !== '')
     : undefined
+}
+
+// A section's top-level code fences apart from its other text, so the mod
+// can draw them on the code tint, as Claude Code's own code block hook
+// isn't asked for a section the mod draws. A fence closes on a line of its
+// own marker, at least as long; one indented, as in a list, stays text.
+type Block = { kind: 'text'; text: string } | { kind: 'code'; language: string; text: string }
+
+const OPENING = /^(`{3,}|~{3,})(.*)$/
+
+const blocksOf = (section: string): Block[] => {
+  const blocks: Block[] = []
+  const lines = section.split('\n')
+  let text: string[] = []
+  const flush = () => {
+    const joined = text.join('\n').trim()
+
+    if (joined !== '') blocks.push({ kind: 'text', text: joined })
+
+    text = []
+  }
+
+  for (let at = 0; at < lines.length; at += 1) {
+    const opening = OPENING.exec(lines[at] ?? '')
+
+    if (!opening) {
+      text.push(lines[at] ?? '')
+      continue
+    }
+
+    const marker = opening[1] ?? '```'
+    const closing = new RegExp(`^${marker[0] === '`' ? '`' : '~'}{${marker.length},}[ \\t]*$`)
+    let end = at + 1
+
+    while (end < lines.length && !closing.test(lines[end] ?? '')) end += 1
+
+    flush()
+    blocks.push({
+      kind: 'code',
+      language: (opening[2] ?? '').trim().split(/\s+/)[0]?.toLowerCase() ?? '',
+      text: lines.slice(at, end + 1).join('\n'),
+    })
+    at = end
+  }
+
+  flush()
+
+  return blocks
+}
+
+// A glyph before each tool row, by the kind of tool, so a column of rows
+// reads at a glance: one cell each, none an emoji.
+const ICONS: Readonly<Record<string, string>> = {
+  Bash: '$',
+  BashOutput: '$',
+  KillShell: '$',
+  Read: '◆',
+  Glob: '◆',
+  Grep: '◆',
+  LS: '◆',
+  Edit: '✎',
+  Write: '✎',
+  MultiEdit: '✎',
+  NotebookEdit: '✎',
+  WebFetch: '⇣',
+  WebSearch: '⇣',
+  Agent: '◇',
+  Task: '◇',
+  Skill: '✦',
+}
+
+const iconOf = (tool: string): string => ICONS[tool] ?? '›'
+
+// The welcome's repository line: its branch, whether it has changes not
+// yet committed, and its last commit. Asked once a folder.
+type Repository = { branch: string; isDirty: boolean; last: string }
+
+async function repositoryOf(
+  $: EngineInterface,
+  folder: string,
+  asked: Map<string, Promise<Repository | undefined>>,
+): Promise<Repository | undefined> {
+  const known = asked.get(folder)
+
+  if (known !== undefined) return known
+
+  const git = (argv: string[]) =>
+    $.process
+      .run(['git', '-C', folder, ...argv], { timeoutMs: GIT_MS })
+      .then(ran => (ran.exitCode === 0 ? ran.stdout.trim() : undefined), () => undefined)
+  const found = (async () => {
+    const branch = await git(['rev-parse', '--abbrev-ref', 'HEAD'])
+
+    if (branch === undefined) return undefined
+
+    const changes = await git(['status', '--porcelain', '--untracked-files=no'])
+    const last = (await git(['log', '-1', '--format=%h %s'])) ?? ''
+
+    return { branch, isDirty: (changes ?? '') !== '', last }
+  })()
+
+  asked.set(folder, found)
+
+  return found
 }
 
 // A plan's heavy separators as thin rules. Claude Code shows a plan for
@@ -377,10 +487,13 @@ export const register: Register = (on, options) => {
     done: DONE,
     error: ERROR,
     separator: SEPARATOR_LINE,
+    codeBackground: CODE_BACKGROUND,
   } = colours(options)
 
   // Whether Claude Code is drawing under tmux, once asked.
   const seen: { tmux?: Promise<boolean> } = {}
+  // Each folder's repository, for the welcome, once asked.
+  const repositories = new Map<string, Promise<Repository | undefined>>()
 
   // While a reply is written, Claude Code draws it its own way, with a ⏺ and
   // no lines, and hands it to the hook below only once it is complete, so it
@@ -466,6 +579,7 @@ export const register: Register = (on, options) => {
     const body = stripControl(stamp ? text.slice(stamp[0].length) : text)
     const time = stamp?.[1]?.slice(1, -1)
     const sections = e.surface === 'terminal' ? sectionsOf(body) : undefined
+    const codeTint = await tintFor($, CODE_BACKGROUND, DEFAULTS.codeBackground, seen)
 
     // With separators: each section drawn as Claude Code draws a reply's
     // text, and a faint rule across the frame between them, joined to the
@@ -496,8 +610,30 @@ export const register: Register = (on, options) => {
                   </Box>
                 </Box>
               )}
-              <Box paddingLeft={2}>
-                <Markdown text={section} />
+              <Box flexDirection="column" paddingLeft={2}>
+                {blocksOf(section).map((block, index) =>
+                  block.kind === 'text' ? (
+                    <Box key={`block ${index}`} marginTop={index === 0 ? 0 : 1}>
+                      <Markdown text={block.text} />
+                    </Box>
+                  ) : (
+                    <Box
+                      key={`block ${index}`}
+                      flexDirection="column"
+                      marginTop={index === 0 ? 0 : 1}
+                      backgroundColor={codeTint}
+                    >
+                      {block.language === '' ? null : (
+                        <Box flexDirection="row" justifyContent="flex-end" height={1}>
+                          <Text color={TOOL} backgroundColor={codeTint}>
+                            {block.language}{' '}
+                          </Text>
+                        </Box>
+                      )}
+                      <Markdown text={block.text} />
+                    </Box>
+                  ),
+                )}
               </Box>
             </Box>
           ))}
@@ -653,7 +789,7 @@ export const register: Register = (on, options) => {
           <Box flexDirection="column">
             <Box paddingLeft={2} backgroundColor={tint}>
               <Text color={color} backgroundColor={tint}>
-                {tool}({command.replace(/\t/g, '    ')}){suffix}
+                {iconOf(tool)} {tool}({command.replace(/\t/g, '    ')}){suffix}
               </Text>
             </Box>
             {edge(ui, TOOL_LINE, 0)}
@@ -683,10 +819,118 @@ export const register: Register = (on, options) => {
       <Box flexDirection="column">
         <Box paddingLeft={2} backgroundColor={tint}>
           <Text color={color} backgroundColor={tint}>
-            {tool}({summary(e.props.input)}){suffix}
+            {iconOf(tool)} {tool}({summary(e.props.input)}){suffix}
           </Text>
         </Box>
         {edge(ui, TOOL_LINE, 0)}
+      </Box>
+    )
+  })
+
+  // A code block in a reply, once closed: on its own tint, its language at
+  // the right of a row above it. Open, as it streams, as Claude Code draws
+  // it.
+  on('ui.render', { component: 'CodeBlock' }, async ($, e, next) => {
+    const drawn = await next(e)
+
+    if (!e.props.isClosed) return drawn
+
+    const { Box, Text } = $.ui.resolve(e)
+    const tint = await tintFor($, CODE_BACKGROUND, DEFAULTS.codeBackground, seen)
+
+    return (
+      <Box flexDirection="column" backgroundColor={tint}>
+        {e.props.language === '' ? null : (
+          <Box flexDirection="row" justifyContent="flex-end" height={1}>
+            <Text color={TOOL} backgroundColor={tint}>
+              {e.props.language}{' '}
+            </Text>
+          </Box>
+        )}
+        {drawn}
+      </Box>
+    )
+  })
+
+  // A question Claude asks: a line above the dialog in the frame's colour,
+  // as a reply's, naming it. Claude Code draws the dialog; a mod draws only
+  // above it.
+  on('ui.render', { component: 'AskUserQuestion' }, async ($, e, next) => {
+    const drawn = await next(e)
+
+    if (e.surface !== 'terminal') return drawn
+
+    const { Box, Text } = $.ui.resolve(e)
+    const count = e.props.questions.length
+
+    return (
+      <Box flexDirection="column">
+        <Box flexDirection="row">
+          <Text color={PROSE}>│ </Text>
+          <Text bold color={PROSE}>
+            {count > 1 ? `${count} questions` : 'Question'}
+          </Text>
+        </Box>
+        {drawn}
+      </Box>
+    )
+  })
+
+  // The dim lines under the welcome: quiet grey, after a ›.
+  on('ui.render', { component: 'InfoNotice' }, async ($, e, next) => {
+    if (e.surface !== 'terminal') return next(e)
+
+    const { Text } = $.ui.resolve(e)
+    const command = e.props.command === null ? '' : ` ${e.props.command}`
+
+    return (
+      <Text color={TOOL} wrap="wrap">
+        › {e.props.text}
+        {command}
+      </Text>
+    )
+  })
+
+  // The welcome, framed as a reply is: what runs, where, and the
+  // repository's branch, its state and last commit. None of the folder's
+  // where the logo hides it, and no git for a copy of the header.
+  on('ui.render', { component: 'Welcome' }, async ($, e, next) => {
+    if (e.surface !== 'terminal') return next(e)
+
+    const ui = $.ui.resolve(e)
+    const { Box, Text } = ui
+    const { version, model, plan, cwd, agent, isLive } = e.props
+    const home = (await $.env.get('HOME').catch(() => undefined)) ?? ''
+    const folder = cwd.startsWith('~') && home !== '' ? `${home}${cwd.slice(1)}` : cwd
+    const repository = isLive && folder !== '' ? await repositoryOf($, folder, repositories) : undefined
+
+    return (
+      <Box flexDirection="column" marginY={1}>
+        <Box flexDirection="column" paddingLeft={2}>
+          <Box flexDirection="row">
+            <Text bold color={PROSE}>
+              Claude Code
+            </Text>
+            <Text color={TOOL}> v{version}</Text>
+          </Box>
+          <Text color={TOOL}>
+            {model} · {plan}
+            {agent === null ? '' : ` · ${agent}`}
+          </Text>
+          {cwd === '' ? null : <Text>{cwd}</Text>}
+          {repository === undefined ? null : (
+            <Box flexDirection="row">
+              <Text color={repository.isDirty ? SPINNER : DONE}>
+                {repository.isDirty ? '●' : '✔'} {repository.branch}
+              </Text>
+              <Text color={TOOL} wrap="truncate-end">
+                {repository.last === '' ? '' : ` · ${repository.last}`}
+              </Text>
+            </Box>
+          )}
+        </Box>
+        {edge(ui, PROSE, 0)}
+        {floor(ui, PROSE)}
       </Box>
     )
   })

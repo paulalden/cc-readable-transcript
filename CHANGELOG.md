@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.15.0 (2026-12-08)
+
+- **Code blocks:** on a tint of their own, the new `codeBackground`
+  option, with their language at the right of a row above them. A reply
+  drawn in sections gets the same: Claude Code isn't asked for its code
+  blocks, so the mod draws them.
+- **Questions:** a `Question` line above the dialog, in the frame's colour.
+- **Tool icons:** a glyph before each tool row for its kind of tool.
+- **The welcome:** framed as a reply, with the repository's branch, its
+  state and last commit; none of it where the logo hides the folder, and
+  no git for a copy of the header.
+- **Notices under the welcome:** quiet grey, after a `›`.
+- **Mode labels:** the themes set plan mode, accept edits and auto mode in
+  Nord frost, purple and yellow.
+
 ## 0.14.0 (2026-12-08)
 
 - **Plan separators:** the plan approval dialog shows a plan from its file,
