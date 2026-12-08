@@ -133,6 +133,38 @@ test('a heading underlined with =, or = in a code block, is no separator', async
   }
 })
 
+test("a plan file's separators are written as rules, as its approval dialog shows the file", async ($, on) => {
+  engine(on)
+  const seen: Record<string, unknown>[] = []
+  on('tool.call', (_, e) => {
+    seen.push(e as unknown as Record<string, unknown>)
+
+    return { result: {} }
+  })
+  const heavy = `${'='.repeat(60)}\n${'-'.repeat(60)}`
+  const rule = '─'.repeat(60)
+  const plan = `# Fix\n\n**TL;DR:** done\n\n${heavy}\n\n## Structure\n\nTitle\n=====\n\n\`\`\`\n\n=====\n\`\`\``
+
+  await $.tool.call({ tool: 'Write', file_path: '/home/me/.claude/plans/fix.md', content: plan })
+  await $.tool.call({ tool: 'Write', file_path: '/work/notes.md', content: plan })
+  await $.tool.call({
+    tool: 'Edit',
+    file_path: '/home/me/.claude/plans/fix.md',
+    old_string: `${heavy}\n\n## Structure`,
+    new_string: `${heavy}\n\n## Shape`,
+  })
+
+  // The plan: its separator one rule; a heading's underline and code kept.
+  expect(seen[0]?.content).toBe(
+    `# Fix\n\n**TL;DR:** done\n\n${rule}\n\n## Structure\n\nTitle\n=====\n\n\`\`\`\n\n=====\n\`\`\``,
+  )
+  // Any other file, as written.
+  expect(seen[1]?.content).toBe(plan)
+  // An edit's old text too, so it matches the file as written.
+  expect(seen[2]?.old_string).toBe(`${rule}\n\n## Structure`)
+  expect(seen[2]?.new_string).toBe(`${rule}\n\n## Shape`)
+})
+
 test('a colour set in the options is used', { options: { prose: 'ansi256(19)' } }, async ($, on) => {
   engine(on)
   const ui = await $.ui.mount({

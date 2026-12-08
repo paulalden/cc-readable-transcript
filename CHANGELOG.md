@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.0 (2026-12-08)
+
+- **Plan separators:** the plan approval dialog shows a plan from its file,
+  and no mod draws it, so a plan file Claude writes or edits under
+  `~/.claude/plans/` gets its `=` and `-` separator lines as one line of
+  `─` instead. An edit's old text is rewritten too, so it still matches.
+
 ## 0.13.0 (2026-12-07)
 
 - **Section separators:** a line of `=` after a blank line, with an

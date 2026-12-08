@@ -12,6 +12,9 @@ frame, and tool calls shrink to quiet one-line rows.
 - **Sections in a reply:** a line of `=` after a blank line, with an
   optional line of `-` under it, becomes a faint rule across the frame, its
   ├ joined to the line down the left.
+- **Sections in a plan:** Claude Code shows a plan for approval from its
+  file, in a dialog no mod draws, so the same separators are written into
+  a plan file under `~/.claude/plans/` as a plain line of `─`.
 - **Your messages:** the same frame, in another colour.
 - **The spinner:** framed in yellow, on the tool rows' faint yellow tint,
   while a turn runs.

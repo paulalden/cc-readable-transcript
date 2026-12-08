@@ -167,6 +167,35 @@ const sectionsOf = (text: string): string[] | undefined => {
     : undefined
 }
 
+// A plan's heavy separators as thin rules. Claude Code shows a plan for
+// approval from its file, in a dialog no mod draws, so the file gets them
+// as lines of ─, as long as the line of = was; the same rules as a reply's
+// separators. Run on an edit's old text too, so it matches the file.
+const PLAN_FILE = /\/\.claude\/plans\/[^/]+\.md$/
+
+const ruled = (text: string): string => {
+  const lines = text.split('\n')
+  const out: string[] = []
+  let isFenced = false
+
+  for (let at = 0; at < lines.length; at += 1) {
+    const line = lines[at] ?? ''
+
+    if (FENCE.test(line)) isFenced = !isFenced
+
+    if (!isFenced && SEPARATOR.test(line) && (out[out.length - 1] ?? '').trim() === '') {
+      if (UNDERLINE.test(lines[at + 1] ?? '')) at += 1
+
+      out.push('─'.repeat(line.trim().length))
+      continue
+    }
+
+    out.push(line)
+  }
+
+  return out.join('\n')
+}
+
 // A reply stopped with Esc gets no last chunk, so Claude Code draws it with
 // empty text: use what was held back. One reply is written at a time, so it
 // is the one held last. Kept as a promise at once, so a second drawing of
@@ -404,6 +433,16 @@ export const register: Register = (on, options) => {
   // apply, with a line down the left and one along the bottom carrying the
   // time at its right end. No top line: whatever is above, such as your
   // message's bottom line, closes it off.
+  // A plan file as Claude writes or edits it: its separators as rules,
+  // which the approval dialog shows as written.
+  on('tool.call', { tool: ['Write', 'Edit'] }, async ($, e, next) => {
+    if (!PLAN_FILE.test(e.file_path)) return next(e)
+
+    if (e.tool === 'Write') return next({ ...e, content: ruled(e.content) })
+
+    return next({ ...e, old_string: ruled(e.old_string), new_string: ruled(e.new_string) })
+  })
+
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
     const ui = $.ui.resolve(e)
     const { Box, Text, Markdown } = ui
