@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0 (2026-12-08)
+
+- **Headings in replies:** a line of `#` and a space, after a blank line
+  and outside code, is drawn bold: `#` and `##` in the frame's colour, the
+  rest in the text's own. A reply with a heading is now drawn by the mod,
+  as one with a separator is.
+
 ## 0.15.0 (2026-12-08)
 
 - **Code blocks:** on a tint of their own, the new `codeBackground`

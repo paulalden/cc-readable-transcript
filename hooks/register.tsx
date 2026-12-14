@@ -173,13 +173,27 @@ const sectionsOf = (text: string): string[] | undefined => {
     : undefined
 }
 
-// A section's top-level code fences apart from its other text, so the mod
-// can draw them on the code tint, as Claude Code's own code block hook
-// isn't asked for a section the mod draws. A fence closes on a line of its
-// own marker, at least as long; one indented, as in a list, stays text.
-type Block = { kind: 'text'; text: string } | { kind: 'code'; language: string; text: string }
+// A section's top-level code fences and headings apart from its other
+// text, so the mod can draw them its own way: fences on the code tint, as
+// Claude Code's own code block hook isn't asked for a section the mod
+// draws; headings bold in the frame's colour. A fence closes on a line of
+// its own marker, at least as long; one indented, as in a list, stays text.
+// A heading is a line of # and a space, after a blank line, outside fences.
+type Block =
+  | { kind: 'text'; text: string }
+  | { kind: 'code'; language: string; text: string }
+  | { kind: 'heading'; level: number; text: string }
 
 const OPENING = /^(`{3,}|~{3,})(.*)$/
+const HEADING = /^(#{1,6})[ \t]+(.+?)[ \t#]*$/
+
+// A heading's words, its marks of emphasis and code taken out: it is drawn
+// bold already.
+const plainOf = (text: string): string => text.replace(/\*\*|__|`/g, '')
+
+// Whether a reply has a heading the mod draws.
+const hasHeading = (text: string): boolean =>
+  blocksOf(text).some(block => block.kind === 'heading')
 
 const blocksOf = (section: string): Block[] => {
   const blocks: Block[] = []
@@ -195,6 +209,13 @@ const blocksOf = (section: string): Block[] => {
 
   for (let at = 0; at < lines.length; at += 1) {
     const opening = OPENING.exec(lines[at] ?? '')
+    const heading = HEADING.exec(lines[at] ?? '')
+
+    if (!opening && heading && (text[text.length - 1] ?? '').trim() === '') {
+      flush()
+      blocks.push({ kind: 'heading', level: heading[1]?.length ?? 1, text: plainOf(heading[2] ?? '') })
+      continue
+    }
 
     if (!opening) {
       text.push(lines[at] ?? '')
@@ -578,7 +599,12 @@ export const register: Register = (on, options) => {
     // A rewritten text may hold no control characters.
     const body = stripControl(stamp ? text.slice(stamp[0].length) : text)
     const time = stamp?.[1]?.slice(1, -1)
-    const sections = e.surface === 'terminal' ? sectionsOf(body) : undefined
+    // Replies with separators or headings are drawn by the mod; any other
+    // as Claude Code draws it.
+    const sections =
+      e.surface !== 'terminal'
+        ? undefined
+        : (sectionsOf(body) ?? (hasHeading(body) ? [body.trim()] : undefined))
     const codeTint = await tintFor($, CODE_BACKGROUND, DEFAULTS.codeBackground, seen)
 
     // With separators: each section drawn as Claude Code draws a reply's
@@ -612,7 +638,15 @@ export const register: Register = (on, options) => {
               )}
               <Box flexDirection="column" paddingLeft={2}>
                 {blocksOf(section).map((block, index) =>
-                  block.kind === 'text' ? (
+                  block.kind === 'heading' ? (
+                    // Top two levels in the frame's colour; the rest bold in
+                    // the text's own.
+                    <Box key={`block ${index}`} marginTop={index === 0 ? 0 : 1}>
+                      <Text bold color={block.level <= 2 ? PROSE : undefined} wrap="wrap">
+                        {block.text}
+                      </Text>
+                    </Box>
+                  ) : block.kind === 'text' ? (
                     <Box key={`block ${index}`} marginTop={index === 0 ? 0 : 1}>
                       <Markdown text={block.text} />
                     </Box>

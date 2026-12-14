@@ -93,7 +93,8 @@ test("a reply's heavy separators are rules across its frame, joined to its line"
   const joins = (await ui.findAll({ type: 'Text', text: /^├$/ })).map(found => found.props.color)
   const lines = (await ui.findAll({ type: 'Text', text: /^─{20}/ })).map(found => found.props.color)
 
-  expect(sections).toEqual(['TL;DR: **done**', '## What changed\n\n- one', 'Next: ship it'])
+  expect(sections).toEqual(['TL;DR: **done**', '- one', 'Next: ship it'])
+  expect((await ui.find({ type: 'Text', text: 'What changed' }))?.props).toMatchObject({ bold: true, color: '#c895bf' })
   // Each rule: its ├ in the frame's colour, the line past it faint.
   expect(joins).toEqual(['#c895bf', '#c895bf'])
   expect(lines).toEqual(['#464f62', '#464f62'])
@@ -115,6 +116,34 @@ test('the separator colour is an option', { options: { separator: 'ansi256(32)' 
   })
 
   expect((await ui.find({ type: 'Text', text: /^─{20}/ }))?.props.color).toBe('ansi256(32)')
+  await ui.unmount()
+})
+
+test("a reply's headings are drawn bold, the top two in the frame's colour", async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'AssistantMessage',
+    requestId: 'headings',
+    props: {
+      text: '# The `fix` and **why**\n\nIt works.\n#hashtag, not a heading\n\n## Done\n\n### Details\n\n- one',
+      isFirstOfReply: true,
+    },
+  })
+  const heading = async (text: string) => (await ui.find({ type: 'Text', text }))?.props
+
+  expect(await heading('The fix and why')).toMatchObject({ bold: true, color: '#c895bf' })
+  expect(await heading('Done')).toMatchObject({ bold: true, color: '#c895bf' })
+  expect((await heading('Details'))?.color).toBeUndefined()
+  expect((await heading('Details'))?.bold).toBe(true)
+  expect((await ui.findAll({ type: 'Markdown' })).map(found => (found as { text: string }).text)).toEqual([
+    'It works.\n#hashtag, not a heading',
+    '- one',
+  ])
+  // Drawn by the mod, with its frame.
+  expect(await shown(ui)).toBeUndefined()
+  expect(await bar(ui)).toBe('#c895bf')
   await ui.unmount()
 })
 

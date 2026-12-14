@@ -12,6 +12,9 @@ frame, and tool calls shrink to quiet one-line rows.
 - **Sections in a reply:** a line of `=` after a blank line, with an
   optional line of `-` under it, becomes a faint rule across the frame, its
   ├ joined to the line down the left.
+- **Headings in a reply:** bold, the top two levels in the frame's colour,
+  in place of Claude Code's underlined italics. A reply with a heading or
+  a separator is drawn by the mod; any other as Claude Code draws it.
 - **Sections in a plan:** Claude Code shows a plan for approval from its
   file, in a dialog no mod draws, so the same separators are written into
   a plan file under `~/.claude/plans/` as a plain line of `─`.
