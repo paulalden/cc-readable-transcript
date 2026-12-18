@@ -2,6 +2,7 @@
   "name": "Nord (Kitty palette)",
   "base": "dark",
   "overrides": {
+    "inactive": "ansi256(32)",
     "permission": "ansi256(33)",
     "planMode": "ansi256(20)",
     "autoAccept": "ansi256(34)",
