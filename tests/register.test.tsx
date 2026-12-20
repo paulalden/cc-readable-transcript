@@ -1,5 +1,5 @@
 import type { On } from 'claude-code'
-import { expect, mock, test } from 'claude-code/testing'
+import { expect, mock, test, type TestBody } from 'claude-code/testing'
 
 // Run with `claude plugin test .` from the repo's root.
 //
@@ -395,6 +395,42 @@ test('a value that is not a colour falls back to the default', { options: { pros
 
   expect(await bar(ui)).toBe('#c895bf')
   await ui.unmount()
+})
+
+// The outermost Box's width: undefined where the reply takes the pane's.
+const replyIn = async (
+  $: Parameters<TestBody>[0],
+  requestId: string,
+  columns: number,
+): Promise<unknown> => {
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'AssistantMessage',
+    requestId,
+    props: { text: 'Hello', isFirstOfReply: true },
+    viewport: { columns, rows: 40 },
+  })
+  const drawn = await ui.drawn()
+  const width = 'props' in drawn ? (drawn.props as { width?: unknown }).width : undefined
+
+  await ui.unmount()
+
+  return width
+}
+
+test('a reply is no wider than the reply width option', { options: { replyWidth: 90 } }, async ($, on) => {
+  engine(on)
+
+  expect(await replyIn($, 'width-wide', 150)).toBe(90)
+  // A pane narrower than the option: the pane's width.
+  expect(await replyIn($, 'width-narrow', 80)).toBeUndefined()
+})
+
+test('with no reply width set, a reply is as wide as the pane', async ($, on) => {
+  engine(on)
+
+  expect(await replyIn($, 'width-unset', 150)).toBeUndefined()
 })
 
 test('a summary row gets the line alone', async ($, on) => {

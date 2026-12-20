@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0 (2026-12-20)
+
+- **Reply width:** the new `replyWidth` option caps how wide Claude's
+  replies are drawn, frame and bottom line included, so lines stay short in
+  a wide pane. Off by default.
+
 ## 0.16.0 (2026-12-08)
 
 - **Headings in replies:** a line of `#` and a space, after a blank line

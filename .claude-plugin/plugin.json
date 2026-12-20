@@ -1,6 +1,6 @@
 {
   "name": "cc-readable-transcript",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "Frames Claude's replies, your messages and the spinner with thin coloured lines, and draws tool calls as quiet one-line rows, so replies stand out from tool noise.",
   "author": {
     "name": "Paul Alden"
@@ -84,6 +84,12 @@
       "title": "Error colour",
       "description": "Failed tool calls, and the line on a background task's notice when it failed or was stopped. A hex code, a colour name or ansi256(N).",
       "default": "#bf616a"
+    },
+    "replyWidth": {
+      "type": "number",
+      "title": "Reply width",
+      "description": "The widest Claude's replies are drawn, in columns, so lines stay short in a wide pane. 0 for the pane's width.",
+      "default": 0
     }
   }
 }

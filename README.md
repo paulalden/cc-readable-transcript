@@ -125,6 +125,13 @@ Under tmux, `toolBackground`, `spinnerBackground` and `turnEndBackground`
 left at their defaults become the grey Claude Code puts behind your messages: the 256 colours tmux
 gets have no faint yellow or green.
 
+## Reply width
+
+`replyWidth` is the widest Claude's replies are drawn, in columns. In a wide
+pane, set it to about 90 so each line stays short and the eye finds the next
+line's start. The default, `0`, draws them as wide as the pane. A pane
+narrower than the option is unaffected.
+
 ## Light terminals
 
 The default colours and the Nord theme are made for dark backgrounds. On a

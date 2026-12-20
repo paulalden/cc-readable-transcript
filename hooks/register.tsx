@@ -100,6 +100,14 @@ const MAX_COMMAND = 100
 const MAX_RESULT_LINES = 3
 const MAX_RESULT_WIDTH = 120
 
+// The widest a reply is drawn, in columns, so its lines stay short in a wide
+// pane; 0, unset or not a whole number, the pane's width.
+const replyWidth = (options: PluginOptions): number => {
+  const value = Number(options.replyWidth)
+
+  return Number.isInteger(value) && value > 0 ? value : 0
+}
+
 // A timestamps plugin, where one is installed, prefixes a reply with a dim
 // "[HH:MM:SS] " written as ANSI codes. Take it off the text and draw the time
 // in the reply's bottom line instead.
@@ -510,6 +518,7 @@ export const register: Register = (on, options) => {
     separator: SEPARATOR_LINE,
     codeBackground: CODE_BACKGROUND,
   } = colours(options)
+  const REPLY_WIDTH = replyWidth(options)
 
   // Whether Claude Code is drawing under tmux, once asked.
   const seen: { tmux?: Promise<boolean> } = {}
@@ -606,6 +615,11 @@ export const register: Register = (on, options) => {
         ? undefined
         : (sectionsOf(body) ?? (hasHeading(body) ? [body.trim()] : undefined))
     const codeTint = await tintFor($, CODE_BACKGROUND, DEFAULTS.codeBackground, seen)
+    // The whole reply, frame and bottom line too, no wider than the option
+    // says; in a narrower pane, the pane's width.
+    const columns = e.viewport?.columns
+    const width =
+      REPLY_WIDTH > 0 && columns !== undefined && columns > REPLY_WIDTH ? REPLY_WIDTH : undefined
 
     // With separators: each section drawn as Claude Code draws a reply's
     // text, and a faint rule across the frame between them, joined to the
@@ -675,7 +689,7 @@ export const register: Register = (on, options) => {
       )
 
     return (
-      <Box flexDirection="column">
+      <Box flexDirection="column" width={width}>
         {framed}
         {/* The line fills what the time leaves: in a Box of its own, so it
             breaks at that Box's end rather than moving below, and is
