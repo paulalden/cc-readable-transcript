@@ -6,6 +6,7 @@
   other paragraph and top-level bullet of a reply, so the eye finds the
   right line start. With it set, every reply in the terminal is drawn by
   the mod. Off by default.
+- **Rounded corners:** frames end in `╰` instead of `└`.
 
 ## 0.17.0 (2026-12-20)
 

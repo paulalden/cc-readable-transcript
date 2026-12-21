@@ -61,7 +61,7 @@ const bar = async (ui: Drawing): Promise<unknown> =>
   (await ui.find({ type: 'Text', text: /^│/ }))?.props.color
 
 const floor = async (ui: Drawing): Promise<unknown> =>
-  (await ui.find({ type: 'Text', text: /^└─/ }))?.props.color
+  (await ui.find({ type: 'Text', text: /^╰─/ }))?.props.color
 
 test('a reply gets a line down the left and along the bottom', async ($, on) => {
   engine(on)
@@ -888,7 +888,7 @@ test('the line left when a turn ends is framed in green, on a green tint above i
   expect(await tint(ui)).toBe('#323842')
   expect(await bar(ui)).toBe('#464f62')
   expect(await floor(ui)).toBe('#464f62')
-  expect((await ui.find({ type: 'Text', text: /^└─/ }))?.props.backgroundColor).toBeUndefined()
+  expect((await ui.find({ type: 'Text', text: /^╰─/ }))?.props.backgroundColor).toBeUndefined()
   await ui.unmount()
 
   const spinner = await $.ui.mount({

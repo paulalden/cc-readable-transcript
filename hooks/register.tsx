@@ -492,7 +492,7 @@ const edge = (
 // The line along the bottom, clipped at the pane's edge.
 const floor = ({ Box, Text }: Ui, color: string) => (
   <Box height={1} overflow="hidden">
-    <Text color={color}>└{FLOOR}</Text>
+    <Text color={color}>╰{FLOOR}</Text>
   </Box>
 )
 
@@ -755,7 +755,7 @@ export const register: Register = (on, options) => {
             clipped. The time's Box keeps its width. */}
         <Box flexDirection="row" height={1}>
           <Box width={0} flexGrow={1} height={1} overflow="hidden">
-            <Text color={PROSE}>└{FLOOR}</Text>
+            <Text color={PROSE}>╰{FLOOR}</Text>
           </Box>
           {time ? (
             <Box flexShrink={0} marginX={1}>
