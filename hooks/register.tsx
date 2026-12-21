@@ -7,6 +7,8 @@ import type {
   RenderSurface,
 } from 'claude-code'
 
+import { clockOf, repliesOf, spokenOf, voiceArgs, type Reply } from './replies'
+
 // The colours, each set in the plugin's options; these are the defaults,
 // from Nord. A colour is a hex code, a name such as "magenta", or
 // ansi256(N). Under tmux, Claude Code draws with 256 colours, so a hex code
@@ -114,6 +116,80 @@ const rowTint = (options: PluginOptions): string | undefined => {
   const value = options.rowTint
 
   return typeof value === 'string' && COLOUR.test(value.trim()) ? value.trim() : undefined
+}
+
+// The /replies pane: its id, which is also the command's name, the rows it
+// asks for above the prompt, and which reply it shows, counted back from
+// the newest.
+const REPLIES = 'replies'
+const REPLIES_ROWS = 30
+// The transcript is read from its end, as much as one read gives.
+const MAX_READ = 4 * 1024 * 1024
+const reading: { items: Reply[]; at: number } = { items: [], at: 0 }
+
+// The session's replies, from its transcript: the last 4 MiB of it, as a
+// long session's file is larger; the line cut at the start is skipped.
+async function sessionReplies($: EngineInterface): Promise<Reply[]> {
+  try {
+    const { transcriptPath } = await $.session.info()
+    const { size } = await $.fs.stat(transcriptPath)
+    const offset = Math.max(size - MAX_READ, 0)
+    const text = await $.fs.read(transcriptPath, { offset, length: MAX_READ })
+
+    return repliesOf(typeof text === 'string' ? text : '')
+  } catch {
+    return []
+  }
+}
+
+// The reply being read aloud, by its place in the pane, and how to stop it.
+let speaking: { at: number; stop: () => void } | undefined
+let voice: Promise<string[]> | undefined
+
+function speechStopped($: EngineInterface): void {
+  speaking?.stop()
+  speaking = undefined
+  $.ui.invalidate('ui.render')
+}
+
+// s: reads the reply aloud with macOS `say`, in your Spoken Content voice;
+// s again, on the same reply, stops it.
+function spoken($: EngineInterface, text: string, at: number): void {
+  const wasThis = speaking?.at === at
+
+  speechStopped($)
+
+  if (wasThis) return
+
+  void (async () => {
+    voice ??= $.process
+      .run(['defaults', 'export', 'com.apple.speech.voice.prefs', '-'])
+      .then(found => (found.exitCode === 0 ? voiceArgs(found.stdout) : []), () => [])
+
+    const stream = $.process.spawn({ argv: ['say', ...(await voice), '-f', '-'], input: spokenOf(text) })
+    let isStopped = false
+    const mine = {
+      at,
+      stop: () => {
+        isStopped = true
+        void stream.return?.(undefined as never)
+      },
+    }
+
+    speaking = mine
+    $.ui.invalidate('ui.render')
+
+    try {
+      for await (const _ of stream) {
+        if (isStopped) break
+      }
+    } catch {
+      // say missing or refused: nothing to read with.
+    } finally {
+      if (speaking === mine) speaking = undefined
+      $.ui.invalidate('ui.render')
+    }
+  })()
 }
 
 // A timestamps plugin, where one is installed, prefixes a reply with a dim
@@ -630,6 +706,83 @@ export const register: Register = (on, options) => {
     return next({ ...e, old_string: ruled(e.old_string), new_string: ruled(e.new_string) })
   })
 
+  // A reply's sections as the mod draws them: a line down the left, a faint
+  // rule between sections, headings bold, code on its tint, and with row
+  // tints, every other paragraph or bullet on the band. The transcript and
+  // the /replies pane both draw replies this way.
+  const sectionsDrawn = (ui: Ui, sections: string[], codeTint: string): RenderElement => {
+    const { Box, Text, Markdown } = ui
+
+    return (
+      <Box flexDirection="column">
+        {edge(ui, PROSE, 0)}
+        {sections.map((section, at) => (
+          <Box key={`section ${at}`} flexDirection="column">
+            {/* The ├ in the frame's colour; the line past it quieter, in a
+                Box of its own, so it is clipped at the pane's edge. */}
+            {at === 0 ? null : (
+              <Box flexDirection="row" height={1} marginY={1}>
+                <Box flexShrink={0}>
+                  <Text color={PROSE}>├</Text>
+                </Box>
+                <Box width={0} flexGrow={1} height={1} overflow="hidden">
+                  <Text color={SEPARATOR_LINE}>{FLOOR}</Text>
+                </Box>
+              </Box>
+            )}
+            <Box flexDirection="column" paddingLeft={2}>
+              {blocksOf(section).map((block, index) =>
+                block.kind === 'heading' ? (
+                  // Top two levels in the frame's colour; the rest bold in
+                  // the text's own.
+                  <Box key={`block ${index}`} marginTop={index === 0 ? 0 : 1}>
+                    <Text bold color={block.level <= 2 ? PROSE : undefined} wrap="wrap">
+                      {block.text}
+                    </Text>
+                  </Box>
+                ) : block.kind === 'text' && ROW_TINT !== undefined ? (
+                  // Every other paragraph or bullet on the band, the gap
+                  // between paragraphs left bare.
+                  <Box key={`block ${index}`} flexDirection="column" marginTop={index === 0 ? 0 : 1}>
+                    {chunksOf(block.text).map((chunk, at) => (
+                      <Box
+                        key={`chunk ${at}`}
+                        marginTop={at > 0 && chunk.gap ? 1 : 0}
+                        backgroundColor={at % 2 === 1 ? ROW_TINT : undefined}
+                      >
+                        <Markdown text={chunk.text} />
+                      </Box>
+                    ))}
+                  </Box>
+                ) : block.kind === 'text' ? (
+                  <Box key={`block ${index}`} marginTop={index === 0 ? 0 : 1}>
+                    <Markdown text={block.text} />
+                  </Box>
+                ) : (
+                  <Box
+                    key={`block ${index}`}
+                    flexDirection="column"
+                    marginTop={index === 0 ? 0 : 1}
+                    backgroundColor={codeTint}
+                  >
+                    {block.language === '' ? null : (
+                      <Box flexDirection="row" justifyContent="flex-end" height={1}>
+                        <Text color={TOOL} backgroundColor={codeTint}>
+                          {block.language}{' '}
+                        </Text>
+                      </Box>
+                    )}
+                    <Markdown text={block.text} />
+                  </Box>
+                ),
+              )}
+            </Box>
+          </Box>
+        ))}
+      </Box>
+    )
+  }
+
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
     const ui = $.ui.resolve(e)
     const { Box, Text, Markdown } = ui
@@ -679,72 +832,7 @@ export const register: Register = (on, options) => {
           {edge(ui, PROSE)}
         </Box>
       ) : (
-        <Box flexDirection="column">
-          {edge(ui, PROSE, 0)}
-          {sections.map((section, at) => (
-            <Box key={`section ${at}`} flexDirection="column">
-              {/* The ├ in the frame's colour; the line past it quieter, in a
-                  Box of its own, so it is clipped at the pane's edge. */}
-              {at === 0 ? null : (
-                <Box flexDirection="row" height={1} marginY={1}>
-                  <Box flexShrink={0}>
-                    <Text color={PROSE}>├</Text>
-                  </Box>
-                  <Box width={0} flexGrow={1} height={1} overflow="hidden">
-                    <Text color={SEPARATOR_LINE}>{FLOOR}</Text>
-                  </Box>
-                </Box>
-              )}
-              <Box flexDirection="column" paddingLeft={2}>
-                {blocksOf(section).map((block, index) =>
-                  block.kind === 'heading' ? (
-                    // Top two levels in the frame's colour; the rest bold in
-                    // the text's own.
-                    <Box key={`block ${index}`} marginTop={index === 0 ? 0 : 1}>
-                      <Text bold color={block.level <= 2 ? PROSE : undefined} wrap="wrap">
-                        {block.text}
-                      </Text>
-                    </Box>
-                  ) : block.kind === 'text' && ROW_TINT !== undefined ? (
-                    // Every other paragraph or bullet on the band, the gap
-                    // between paragraphs left bare.
-                    <Box key={`block ${index}`} flexDirection="column" marginTop={index === 0 ? 0 : 1}>
-                      {chunksOf(block.text).map((chunk, at) => (
-                        <Box
-                          key={`chunk ${at}`}
-                          marginTop={at > 0 && chunk.gap ? 1 : 0}
-                          backgroundColor={at % 2 === 1 ? ROW_TINT : undefined}
-                        >
-                          <Markdown text={chunk.text} />
-                        </Box>
-                      ))}
-                    </Box>
-                  ) : block.kind === 'text' ? (
-                    <Box key={`block ${index}`} marginTop={index === 0 ? 0 : 1}>
-                      <Markdown text={block.text} />
-                    </Box>
-                  ) : (
-                    <Box
-                      key={`block ${index}`}
-                      flexDirection="column"
-                      marginTop={index === 0 ? 0 : 1}
-                      backgroundColor={codeTint}
-                    >
-                      {block.language === '' ? null : (
-                        <Box flexDirection="row" justifyContent="flex-end" height={1}>
-                          <Text color={TOOL} backgroundColor={codeTint}>
-                            {block.language}{' '}
-                          </Text>
-                        </Box>
-                      )}
-                      <Markdown text={block.text} />
-                    </Box>
-                  ),
-                )}
-              </Box>
-            </Box>
-          ))}
-        </Box>
+        sectionsDrawn(ui, sections, codeTint)
       )
 
     return (
@@ -1134,6 +1222,107 @@ export const register: Register = (on, options) => {
     return (
       <Box flexDirection="column" marginBottom={1}>
         {toolRows(ui, drawn, TOOL_LINE, OPENING_ROWS, tint)}
+      </Box>
+    )
+  })
+
+  // /replies: Claude's replies and plans one at a time, newest first, in a
+  // pane drawn as the transcript draws them, so they can be read, or heard,
+  // away from the tool rows. j and k step through them; s reads one aloud
+  // on macOS, in the voice set in System Settings; the arrows scroll.
+  on('session.start', async ($, e, next) => {
+    await $.command.register({
+      name: REPLIES,
+      description: "Read Claude's replies one at a time, newest first, in a pane",
+    })
+
+    return next(e)
+  })
+
+  on('command.run', { command: REPLIES }, async $ => {
+    reading.items = await sessionReplies($)
+    reading.at = 0
+    await $.ui.open({ id: REPLIES, title: 'Replies', rows: REPLIES_ROWS, focus: true })
+
+    return {
+      text: reading.items.length === 0 ? 'No replies yet.' : 'Replies: j older, k newer, s speaks, Esc back.',
+    }
+  })
+
+  // A turn's end: its reply joins the list, and the newest shows if you
+  // were on it.
+  on('turn.complete', async ($, e, next) => {
+    const done = await next(e)
+
+    if ((await $.ui.panes()).some(pane => pane.id === REPLIES)) {
+      const count = reading.items.length
+      reading.items = await sessionReplies($)
+      if (reading.at > 0) reading.at += reading.items.length - count
+      $.ui.invalidate('ui.render')
+    }
+
+    return done
+  })
+
+  on('ui.close', async ($, e, next) => {
+    if (e.id === REPLIES) speechStopped($)
+
+    return next(e)
+  })
+
+  on('ui.render', { component: 'Pane', requestId: REPLIES }, async ($, e) => {
+    const ui = $.ui.resolve(e)
+    const { Box, Button, Text } = ui
+    const { items, at } = reading
+    const item = items[items.length - 1 - at]
+
+    if (item === undefined) return <Text color={TOOL}>No replies yet.</Text>
+
+    const codeTint = await tintFor($, CODE_BACKGROUND, DEFAULTS.codeBackground, seen)
+    const isSpeaking = speaking?.at === at
+    const canSpeak = (await $.session.info()).platform === 'macos'
+    const replies = items.filter(one => one.kind === 'reply')
+    const label = item.kind === 'plan' ? 'Plan' : `Reply ${replies.indexOf(item) + 1} of ${replies.length}`
+    const step = (by: number) => {
+      speechStopped($)
+      reading.at = Math.min(Math.max(reading.at + by, 0), items.length - 1)
+      $.ui.invalidate('ui.render')
+    }
+
+    return (
+      <Box flexDirection="column">
+        <Box flexDirection="row" height={1}>
+          <Text color={PROSE} bold>
+            {label}
+          </Text>
+          <Text color={TOOL}>
+            {` · ${clockOf(item.time)}${isSpeaking ? ' · speaking' : ''}`}
+          </Text>
+        </Box>
+        {e.props.isFocused ? (
+          <Box flexDirection="row" height={1} marginBottom={1}>
+            <Button key="older" hotkey="j" plain onPress={() => step(1)}>
+              <Text color={TOOL}>j older</Text>
+            </Button>
+            <Text>  </Text>
+            <Button key="newer" hotkey="k" plain onPress={() => step(-1)}>
+              <Text color={TOOL}>k newer</Text>
+            </Button>
+            <Text>  </Text>
+            {canSpeak ? (
+              <Button key="speak" hotkey="s" plain onPress={() => spoken($, item.text, at)}>
+                <Text color={TOOL}>{isSpeaking ? 's stop' : 's speak'}</Text>
+              </Button>
+            ) : null}
+            {canSpeak ? <Text>  </Text> : null}
+            <Text color={TOOL}>↑ ↓ scroll  Esc back</Text>
+          </Box>
+        ) : (
+          <Box height={1} marginBottom={1}>
+            <Text color={TOOL}>ctrl+x tab: read</Text>
+          </Box>
+        )}
+        {sectionsDrawn(ui, sectionsOf(item.text) ?? [item.text.trim()], codeTint)}
       </Box>
     )
   })

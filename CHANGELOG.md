@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.0 (2026-12-21)
+
+- **`/replies`:** a pane that shows Claude's replies and plans one at a
+  time, newest first, drawn as the transcript draws them. `j` and `k` step
+  through them, the arrows scroll, and on macOS `s` reads one aloud in the
+  voice set in System Settings. It works in any terminal, tmux or not.
+
 ## 0.18.0 (2026-12-21)
 
 - **Row tints:** the new `rowTint` option puts a faint band behind every

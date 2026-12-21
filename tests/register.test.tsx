@@ -1059,3 +1059,163 @@ test("under tmux, Claude Code's own tool rows take the grey tint", async ($, on)
   expect(await tint(group)).toBe('ansi256(237)')
   await group.unmount()
 })
+
+// The /replies pane, over a transcript of two replies and a plan.
+const TRANSCRIPT = [
+  { type: 'user', message: { content: 'First question' } },
+  { type: 'assistant', timestamp: '2026-12-21T10:00:00Z', message: { id: 'm1', content: [{ type: 'text', text: 'First answer.' }] } },
+  { type: 'user', message: { content: 'Plan it' } },
+  {
+    type: 'assistant',
+    timestamp: '2026-12-21T10:05:00Z',
+    message: { id: 'm2', content: [{ type: 'tool_use', id: 'p1', name: 'ExitPlanMode', input: { plan: '# The plan' } }] },
+  },
+  { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'p1' }] }, toolUseResult: { plan: '# The plan, as shown' } },
+  { type: 'user', message: { content: 'Second question' } },
+  { type: 'assistant', timestamp: '2026-12-21T10:10:00Z', message: { id: 'm3', content: [{ type: 'text', text: 'Second answer,' }] } },
+  { type: 'assistant', timestamp: '2026-12-21T10:10:05Z', message: { id: 'm3', content: [{ type: 'text', text: 'in two parts.' }] } },
+  { type: 'assistant', isSidechain: true, message: { id: 'm4', content: [{ type: 'text', text: 'A subagent.' }] } },
+]
+  .map(entry => JSON.stringify(entry))
+  .join('\n')
+
+const VOICE_PLIST = `<plist><dict>
+<key>SelectedVoiceCreator</key><integer>1886745202</integer>
+<key>SelectedVoiceID</key><integer>-1</integer>
+<key>SelectedVoiceName</key><string>Zoe (Premium)</string>
+<key>VoiceRateDataArray</key><array>
+<array><integer>1</integer><integer>2</integer><integer>150</integer></array>
+<array><integer>1886745202</integer><integer>4294967295</integer><integer>194</integer></array>
+</array>
+</dict></plist>`
+
+const replies = (on: Parameters<TestBody>[1], platform = 'macos') => {
+  const spoken: { argv: readonly string[]; input?: string }[] = []
+  const opened: unknown[] = []
+
+  engine(on)
+  on('session.info', () => ({ value: { transcriptPath: '/t.jsonl', platform } as never }))
+  on('fs.stat', () => ({ value: { size: TRANSCRIPT.length } as never }))
+  on('fs.read', () => ({ value: TRANSCRIPT }))
+  on('process.run', () => ({
+    value: { exitCode: 0, stdout: VOICE_PLIST, stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
+  }))
+  on('process.spawn', async function* (_, e) {
+    spoken.push({ argv: e.argv, input: e.input })
+    // say, still speaking until stopped.
+    await new Promise(() => {})
+
+    return { value: { code: 0, signal: null } } as never
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }) as never)
+  on('command.register', () => ({ value: { command: 'replies' } }) as never)
+  on('ui.panes', () => ({ value: [] }) as never)
+  on('ui.open', (_, e) => {
+    opened.push(e)
+
+    return { value: { isPlaced: true } as never }
+  })
+
+  return { spoken, opened }
+}
+
+const openReplies = async ($: Parameters<TestBody>[0]) =>
+  $.command.run({
+    command: 'replies',
+    args: '',
+    origin: { kind: 'composer' },
+    presentation: { isFullscreen: false, columns: 120 },
+  } as never)
+
+const repliesPane = (isFocused: boolean) => ({
+  plugin: PLUGIN,
+  surface: 'terminal' as const,
+  component: 'Pane' as const,
+  requestId: 'replies',
+  props: { title: 'Replies', isFocused, bodyColumns: 100, placement: 'inline', scroll: { offset: 0, bodyRows: 30 } },
+})
+
+const texts = async (ui: Drawing): Promise<string> =>
+  (await ui.findAll({ type: 'Text' })).map(found => found.text).join('|')
+
+test('/replies opens a pane on the newest reply, and j and k step through replies and plans', async ($, on) => {
+  const { opened } = replies(on)
+  await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true } as never)
+
+  expect(String((await openReplies($) as { text?: string }).text)).toContain('j older')
+  expect(opened).toHaveLength(1)
+
+  const ui = await $.ui.mount(repliesPane(true) as never)
+  const parts = async () => (await ui.findAll({ type: 'Markdown' })).map(found => (found as { text: string }).text)
+
+  expect(await texts(ui)).toContain('Reply 2 of 2')
+  expect(await parts()).toEqual(['Second answer,\n\nin two parts.'])
+
+  await ui.press({ key: 'older' })
+  expect(await texts(ui)).toContain('Plan')
+  expect((await ui.find({ type: 'Text', text: 'The plan, as shown' }))?.props.bold).toBe(true)
+
+  await ui.press({ key: 'older' })
+  expect(await texts(ui)).toContain('Reply 1 of 2')
+  expect(await parts()).toEqual(['First answer.'])
+  // At the oldest, j stays there; the subagent's text is never listed.
+  await ui.press({ key: 'older' })
+  expect(await texts(ui)).toContain('Reply 1 of 2')
+
+  await ui.press({ key: 'newer' })
+  await ui.press({ key: 'newer' })
+  expect(await texts(ui)).toContain('Reply 2 of 2')
+  await ui.unmount()
+})
+
+test('/replies reads a reply aloud in the Spoken Content voice; s again stops', async ($, on) => {
+  const { spoken } = replies(on)
+  await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true } as never)
+  await openReplies($)
+
+  const ui = await $.ui.mount(repliesPane(true) as never)
+
+  await ui.press({ key: 'speak' })
+  await settleSpeech()
+  expect(spoken[0]?.argv).toEqual(['say', '-v', 'Zoe (Premium)', '-r', '194', '-f', '-'])
+  expect(spoken[0]?.input).toBe('Second answer,\nin two parts.')
+  expect(await texts(ui)).toContain('speaking')
+  expect(await hotkeys(ui)).toContain('s')
+  expect(await texts(ui)).toContain('s stop')
+
+  await ui.press({ key: 'speak' })
+  await settleSpeech()
+  expect(await texts(ui)).not.toContain('speaking')
+  expect(await texts(ui)).toContain('s speak')
+  // Stopped, not started again.
+  expect(spoken).toHaveLength(1)
+  await ui.unmount()
+})
+
+test('/replies offers no speech off macOS, and needs focus for its keys', async ($, on) => {
+  replies(on, 'linux')
+  await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true } as never)
+  await openReplies($)
+
+  const focused = await $.ui.mount(repliesPane(true) as never)
+
+  expect(await hotkeys(focused)).toEqual(['j', 'k'])
+  await focused.unmount()
+
+  const resting = await $.ui.mount(repliesPane(false) as never)
+
+  expect(await hotkeys(resting)).toEqual([])
+  expect(await texts(resting)).toContain('ctrl+x tab: read')
+  await resting.unmount()
+})
+
+const settleSpeech = async () => {
+  for (let turn = 0; turn < 50; turn += 1) await Promise.resolve()
+}
+
+const hotkeys = async (ui: Drawing): Promise<string[]> =>
+  (await ui.findAll({ type: 'Button' })).flatMap(found => {
+    const key = (found.props as { hotkey?: string }).hotkey
+
+    return key === undefined ? [] : [key]
+  })

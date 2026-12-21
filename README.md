@@ -240,10 +240,28 @@ Then in `~/.claude/settings.json`:
 Anything else that draws with those palette entries changes too. Few
 programs use them.
 
+## /replies
+
+`/replies` opens a pane above the prompt with Claude's replies and plans,
+one at a time, newest first. Each is drawn as the transcript draws it,
+frame and row tints included, away from the tool rows around it.
+
+| Key       | Action                                                   |
+| --------- | -------------------------------------------------------- |
+| `j` / `k` | Older / newer reply                                      |
+| `↑` / `↓` | Scroll the reply                                         |
+| `s`       | Read it aloud; `s` again stops (macOS)                   |
+| `Esc`     | Back to the prompt; `ctrl+x tab` comes back to the pane  |
+
+Speech uses `say` in the voice and rate set in System Settings ›
+Accessibility › Spoken Content. The list comes from the session's
+transcript, so replies from before the pane opened are there too, and a
+reply joins it when its turn ends.
+
 ## Reading replies under tmux
 
 Three scripts in `bin/` work on the frames the mod draws. They need tmux;
-the mod itself works in any terminal.
+the mod itself, `/replies` included, works in any terminal.
 
 - **`claude-replies.sh`:** a popup listing every reply and plan in the
   session, newest first, with the one picked shown below. Needs fzf 0.53 or
