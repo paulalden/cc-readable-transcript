@@ -240,6 +240,35 @@ Then in `~/.claude/settings.json`:
 Anything else that draws with those palette entries changes too. Few
 programs use them.
 
+## Reading replies under tmux
+
+Three scripts in `bin/` work on the frames the mod draws. They need tmux;
+the mod itself works in any terminal.
+
+- **`claude-replies.sh`:** a popup listing every reply and plan in the
+  session, newest first, with the one picked shown below. Needs fzf 0.53 or
+  later and Python 3. `s` reads the reply aloud with macOS `say`, in your
+  System Settings voice, tinting each line as it is spoken.
+- **`claude-reply-nav.sh`:** jumps between replies in copy mode, putting each
+  at the top of the pane. `s` reads the highlighted one aloud.
+- **`copy-clean.pl`:** strips the frames from text copied out of the pane, so
+  a reply pastes as plain text with its wrapped lines joined.
+
+Bind them in `tmux.conf`, with the path to your copy of this repo:
+
+```
+bind r display-popup -E -w 90 -h 90% "~/cc-readable-transcript/bin/claude-replies.sh"
+bind k run-shell '~/cc-readable-transcript/bin/claude-reply-nav.sh start #{pane_id}'
+bind -T copy-mode-vi Tab run-shell '~/cc-readable-transcript/bin/claude-reply-nav.sh newer #{pane_id}'
+bind -T copy-mode-vi BTab run-shell '~/cc-readable-transcript/bin/claude-reply-nav.sh older #{pane_id}'
+bind -T copy-mode-vi s run-shell '~/cc-readable-transcript/bin/claude-reply-nav.sh say #{pane_id}'
+set-hook -g pane-mode-changed "if -F '#{&&:#{!=:#{pane_in_mode},1},#{@claude_reply_snap}}' 'set -pu @claude_reply_snap'"
+bind -T copy-mode-vi y send-keys -X copy-pipe-and-cancel "perl ~/cc-readable-transcript/bin/copy-clean.pl claude #{pane_width} | pbcopy"
+```
+
+The hook clears the copy of the pane `claude-reply-nav.sh` keeps while you
+are in copy mode.
+
 ## Times on replies
 
 With a timestamps plugin that prefixes replies with a dim `[HH:MM:SS]`, the

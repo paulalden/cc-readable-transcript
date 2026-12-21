@@ -7,6 +7,9 @@
   right line start. With it set, every reply in the terminal is drawn by
   the mod. Off by default.
 - **Rounded corners:** frames end in `╰` instead of `└`.
+- **Reading replies under tmux:** the replies popup, reply jumping and the
+  copy cleaner moved here from the author's dotfiles, in `bin/`. Both
+  jumping and the cleaner know the rounded corner.
 
 ## 0.17.0 (2026-12-20)
 
