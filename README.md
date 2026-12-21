@@ -132,6 +132,17 @@ pane, set it to about 90 so each line stays short and the eye finds the next
 line's start. The default, `0`, draws them as wide as the pane. A pane
 narrower than the option is unaffected.
 
+## Row tints
+
+`rowTint` puts a faint band behind every other paragraph and top-level
+bullet of a reply, so the wrapped lines of one idea read as a group and the
+eye finds the right line start. Pick a colour a step up from your
+background, apart from `codeBackground`. Empty, the default, draws no bands.
+
+With it set, the mod draws every reply in the terminal, not only those with
+separators or headings. Headings and code blocks keep their own look, and a
+nested bullet shares its parent's band.
+
 ## Light terminals
 
 The default colours and the Nord theme are made for dark backgrounds. On a

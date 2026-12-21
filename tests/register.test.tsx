@@ -433,6 +433,64 @@ test('with no reply width set, a reply is as wide as the pane', async ($, on) =>
   expect(await replyIn($, 'width-unset', 150)).toBeUndefined()
 })
 
+// A reply drawn with row tints: each chunk's text and its band.
+const banded = async ($: Parameters<TestBody>[0], requestId: string, text: string) => {
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'AssistantMessage',
+    requestId,
+    props: { text, isFirstOfReply: true },
+  })
+  const boxes = await ui.findAll({ type: 'Box' })
+  const parts = (await ui.findAll({ type: 'Markdown' })).map(found => (found as { text: string }).text)
+  const tinted = boxes.filter(found => found.props.backgroundColor === 'ansi256(33)').map(found => found.text)
+  const engine = await shown(ui)
+
+  await ui.unmount()
+
+  return { parts, tinted, engine }
+}
+
+test('with row tints, every other paragraph or bullet is on the band', { options: { rowTint: 'ansi256(33)' } }, async ($, on) => {
+  engine(on)
+  const text = [
+    'First paragraph,',
+    'wrapped.',
+    '',
+    '- one',
+    '- two',
+    '  - nested, with two',
+    '3. three',
+    '',
+    'Last.',
+  ].join('\n')
+  const { parts, tinted, engine: drawn } = await banded($, 'bands', text)
+
+  expect(parts).toEqual(['First paragraph,\nwrapped.', '- one', '- two\n  - nested, with two', '3. three', 'Last.'])
+  expect(tinted).toEqual(['- one', '3. three'])
+  // A plain reply is drawn by the mod when tints are on.
+  expect(drawn).toBeUndefined()
+})
+
+test('with row tints, code and headings keep their own look, and no text is lost', { options: { rowTint: 'ansi256(33)' } }, async ($, on) => {
+  engine(on)
+  const fence = '```'
+  const text = ['Intro.', '', '## Steps', '', '- a', '', '  more about a', '- b', '', `${fence}sh`, 'ls', fence].join('\n')
+  const { parts, tinted } = await banded($, 'bands-code', text)
+
+  expect(parts).toEqual(['Intro.', '- a\n\n  more about a', '- b', `${fence}sh\nls\n${fence}`])
+  expect(tinted).toEqual(['- b'])
+})
+
+test('without row tints, a plain reply is drawn by Claude Code', async ($, on) => {
+  engine(on)
+  const { engine: drawn, tinted } = await banded($, 'bands-off', 'One.\n\nTwo.')
+
+  expect(drawn).toBe('One.\n\nTwo.')
+  expect(tinted).toEqual([])
+})
+
 test('a summary row gets the line alone', async ($, on) => {
   engine(on)
   const ui = await $.ui.mount({

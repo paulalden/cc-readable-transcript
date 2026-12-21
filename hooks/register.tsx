@@ -108,6 +108,14 @@ const replyWidth = (options: PluginOptions): number => {
   return Number.isInteger(value) && value > 0 ? value : 0
 }
 
+// The band behind every other paragraph or bullet of a reply, so the eye
+// finds the right line start; unset or not a colour, no bands.
+const rowTint = (options: PluginOptions): string | undefined => {
+  const value = options.rowTint
+
+  return typeof value === 'string' && COLOUR.test(value.trim()) ? value.trim() : undefined
+}
+
 // A timestamps plugin, where one is installed, prefixes a reply with a dim
 // "[HH:MM:SS] " written as ANSI codes. Take it off the text and draw the time
 // in the reply's bottom line instead.
@@ -248,6 +256,41 @@ const blocksOf = (section: string): Block[] => {
   flush()
 
   return blocks
+}
+
+// A text block cut into its paragraphs and top-level list items, each with
+// whether a blank line came before it. An indented line stays with the
+// chunk above it, so a nested item or a list item's own code stays with
+// its parent; a line that is neither starts nothing new.
+type Chunk = { text: string; gap: boolean }
+
+const ITEM = /^([-*+]|\d{1,9}[.)])[ \t]+/
+
+const chunksOf = (text: string): Chunk[] => {
+  const chunks: { lines: string[]; gap: boolean }[] = []
+  let isBlank = false
+
+  for (const line of text.split('\n')) {
+    if (line.trim() === '') {
+      isBlank = true
+      continue
+    }
+
+    const last = chunks[chunks.length - 1]
+
+    if (last && /^[ \t]/.test(line)) {
+      if (isBlank) last.lines.push('')
+      last.lines.push(line)
+    } else if (last && !isBlank && !ITEM.test(line)) {
+      last.lines.push(line)
+    } else {
+      chunks.push({ lines: [line], gap: isBlank })
+    }
+
+    isBlank = false
+  }
+
+  return chunks.map(chunk => ({ text: chunk.lines.join('\n'), gap: chunk.gap }))
 }
 
 // A glyph before each tool row, by the kind of tool, so a column of rows
@@ -519,6 +562,7 @@ export const register: Register = (on, options) => {
     codeBackground: CODE_BACKGROUND,
   } = colours(options)
   const REPLY_WIDTH = replyWidth(options)
+  const ROW_TINT = rowTint(options)
 
   // Whether Claude Code is drawing under tmux, once asked.
   const seen: { tmux?: Promise<boolean> } = {}
@@ -608,12 +652,13 @@ export const register: Register = (on, options) => {
     // A rewritten text may hold no control characters.
     const body = stripControl(stamp ? text.slice(stamp[0].length) : text)
     const time = stamp?.[1]?.slice(1, -1)
-    // Replies with separators or headings are drawn by the mod; any other
-    // as Claude Code draws it.
+    // Replies with separators or headings are drawn by the mod; with row
+    // tints on, every reply with text; any other as Claude Code draws it.
     const sections =
       e.surface !== 'terminal'
         ? undefined
-        : (sectionsOf(body) ?? (hasHeading(body) ? [body.trim()] : undefined))
+        : (sectionsOf(body) ??
+          (hasHeading(body) || (ROW_TINT !== undefined && body.trim() !== '') ? [body.trim()] : undefined))
     const codeTint = await tintFor($, CODE_BACKGROUND, DEFAULTS.codeBackground, seen)
     // The whole reply, frame and bottom line too, no wider than the option
     // says; in a narrower pane, the pane's width.
@@ -659,6 +704,20 @@ export const register: Register = (on, options) => {
                       <Text bold color={block.level <= 2 ? PROSE : undefined} wrap="wrap">
                         {block.text}
                       </Text>
+                    </Box>
+                  ) : block.kind === 'text' && ROW_TINT !== undefined ? (
+                    // Every other paragraph or bullet on the band, the gap
+                    // between paragraphs left bare.
+                    <Box key={`block ${index}`} flexDirection="column" marginTop={index === 0 ? 0 : 1}>
+                      {chunksOf(block.text).map((chunk, at) => (
+                        <Box
+                          key={`chunk ${at}`}
+                          marginTop={at > 0 && chunk.gap ? 1 : 0}
+                          backgroundColor={at % 2 === 1 ? ROW_TINT : undefined}
+                        >
+                          <Markdown text={chunk.text} />
+                        </Box>
+                      ))}
                     </Box>
                   ) : block.kind === 'text' ? (
                     <Box key={`block ${index}`} marginTop={index === 0 ? 0 : 1}>

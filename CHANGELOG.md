@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.0 (2026-12-21)
+
+- **Row tints:** the new `rowTint` option puts a faint band behind every
+  other paragraph and top-level bullet of a reply, so the eye finds the
+  right line start. With it set, every reply in the terminal is drawn by
+  the mod. Off by default.
+
 ## 0.17.0 (2026-12-20)
 
 - **Reply width:** the new `replyWidth` option caps how wide Claude's
