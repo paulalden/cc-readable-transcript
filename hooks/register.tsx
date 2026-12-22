@@ -40,6 +40,9 @@ const DEFAULTS = {
   // Behind a code block in a reply: Nord grey13, as behind your messages,
   // a step up from the background.
   codeBackground: '#333a47',
+  // Behind the part of a reply /replies is reading aloud: Nord grey12, a
+  // step above the row tints, so it shows where the voice is.
+  spokenBackground: '#434c5e',
 }
 
 type Colours = typeof DEFAULTS
@@ -118,6 +121,19 @@ const rowTint = (options: PluginOptions): string | undefined => {
   return typeof value === 'string' && COLOUR.test(value.trim()) ? value.trim() : undefined
 }
 
+// What /replies reads aloud, part by part, in the order sectionsDrawn draws
+// them: each heading, paragraph and bullet; code is skipped.
+const spokenPartsOf = (text: string): string[] =>
+  (sectionsOf(text) ?? [text.trim()]).flatMap(section =>
+    blocksOf(section).flatMap(block =>
+      block.kind === 'heading'
+        ? [block.text]
+        : block.kind === 'text'
+          ? chunksOf(block.text).map(chunk => spokenOf(chunk.text))
+          : [],
+    ),
+  )
+
 // The /replies pane: its id, which is also the command's name, the rows it
 // asks for above the prompt, and which reply it shows, counted back from
 // the newest.
@@ -142,8 +158,9 @@ async function sessionReplies($: EngineInterface): Promise<Reply[]> {
   }
 }
 
-// The reply being read aloud, by its place in the pane, and how to stop it.
-let speaking: { at: number; stop: () => void } | undefined
+// The reply being read aloud, by its place in the pane, the part of it the
+// voice is on, and how to stop it.
+let speaking: { at: number; part: number; stop: () => void } | undefined
 let voice: Promise<string[]> | undefined
 
 function speechStopped($: EngineInterface): void {
@@ -152,8 +169,9 @@ function speechStopped($: EngineInterface): void {
   $.ui.invalidate('ui.render')
 }
 
-// s: reads the reply aloud with macOS `say`, in your Spoken Content voice;
-// s again, on the same reply, stops it.
+// s: reads the reply aloud with macOS `say`, in your Spoken Content voice,
+// a heading, paragraph or bullet at a time, the pane tinting the one being
+// read; s again, on the same reply, stops it.
 function spoken($: EngineInterface, text: string, at: number): void {
   const wasThis = speaking?.at === at
 
@@ -161,27 +179,43 @@ function spoken($: EngineInterface, text: string, at: number): void {
 
   if (wasThis) return
 
+  let isStopped = false
+  let saying: { return?: (value: never) => unknown } | undefined
+  const mine = {
+    at,
+    part: 0,
+    stop: () => {
+      isStopped = true
+      void saying?.return?.(undefined as never)
+    },
+  }
+
+  speaking = mine
+
   void (async () => {
     voice ??= $.process
       .run(['defaults', 'export', 'com.apple.speech.voice.prefs', '-'])
       .then(found => (found.exitCode === 0 ? voiceArgs(found.stdout) : []), () => [])
 
-    const stream = $.process.spawn({ argv: ['say', ...(await voice), '-f', '-'], input: spokenOf(text) })
-    let isStopped = false
-    const mine = {
-      at,
-      stop: () => {
-        isStopped = true
-        void stream.return?.(undefined as never)
-      },
-    }
-
-    speaking = mine
-    $.ui.invalidate('ui.render')
+    const args = await voice
+    const parts = spokenPartsOf(text)
 
     try {
-      for await (const _ of stream) {
-        if (isStopped) break
+      for (let part = 0; part < parts.length && !isStopped; part += 1) {
+        const words = parts[part] ?? ''
+
+        if (words === '') continue
+
+        mine.part = part
+        $.ui.invalidate('ui.render')
+
+        const stream = $.process.spawn({ argv: ['say', ...args, '-f', '-'], input: words })
+
+        saying = stream
+
+        for await (const _ of stream) {
+          if (isStopped) break
+        }
       }
     } catch {
       // say missing or refused: nothing to read with.
@@ -636,6 +670,7 @@ export const register: Register = (on, options) => {
     error: ERROR,
     separator: SEPARATOR_LINE,
     codeBackground: CODE_BACKGROUND,
+    spokenBackground: SPOKEN_BACKGROUND,
   } = colours(options)
   const REPLY_WIDTH = replyWidth(options)
   const ROW_TINT = rowTint(options)
@@ -710,8 +745,23 @@ export const register: Register = (on, options) => {
   // rule between sections, headings bold, code on its tint, and with row
   // tints, every other paragraph or bullet on the band. The transcript and
   // the /replies pane both draw replies this way.
-  const sectionsDrawn = (ui: Ui, sections: string[], codeTint: string): RenderElement => {
+  //
+  // While /replies reads a reply aloud, `spoken` names the part being read,
+  // counted as spokenPartsOf counts them, and its tint.
+  const sectionsDrawn = (
+    ui: Ui,
+    sections: string[],
+    codeTint: string,
+    spoken?: { part: number; tint: string },
+  ): RenderElement => {
     const { Box, Text, Markdown } = ui
+    // The parts, counted in drawing order: each heading, paragraph and bullet.
+    let part = -1
+    const isSpoken = () => {
+      part += 1
+
+      return spoken?.part === part
+    }
 
     return (
       <Box flexDirection="column">
@@ -735,12 +785,18 @@ export const register: Register = (on, options) => {
                 block.kind === 'heading' ? (
                   // Top two levels in the frame's colour; the rest bold in
                   // the text's own.
-                  <Box key={`block ${index}`} marginTop={index === 0 ? 0 : 1}>
-                    <Text bold color={block.level <= 2 ? PROSE : undefined} wrap="wrap">
-                      {block.text}
-                    </Text>
-                  </Box>
-                ) : block.kind === 'text' && ROW_TINT !== undefined ? (
+                  (() => {
+                    const tint = isSpoken() ? spoken?.tint : undefined
+
+                    return (
+                      <Box key={`block ${index}`} marginTop={index === 0 ? 0 : 1} backgroundColor={tint}>
+                        <Text bold color={block.level <= 2 ? PROSE : undefined} backgroundColor={tint} wrap="wrap">
+                          {block.text}
+                        </Text>
+                      </Box>
+                    )
+                  })()
+                ) : block.kind === 'text' && (ROW_TINT !== undefined || spoken !== undefined) ? (
                   // Every other paragraph or bullet on the band, the gap
                   // between paragraphs left bare.
                   <Box key={`block ${index}`} flexDirection="column" marginTop={index === 0 ? 0 : 1}>
@@ -748,7 +804,7 @@ export const register: Register = (on, options) => {
                       <Box
                         key={`chunk ${at}`}
                         marginTop={at > 0 && chunk.gap ? 1 : 0}
-                        backgroundColor={at % 2 === 1 ? ROW_TINT : undefined}
+                        backgroundColor={isSpoken() ? spoken?.tint : at % 2 === 1 ? ROW_TINT : undefined}
                       >
                         <Markdown text={chunk.text} />
                       </Box>
@@ -1280,6 +1336,7 @@ export const register: Register = (on, options) => {
 
     const codeTint = await tintFor($, CODE_BACKGROUND, DEFAULTS.codeBackground, seen)
     const isSpeaking = speaking?.at === at
+    const spokenTint = await tintFor($, SPOKEN_BACKGROUND, DEFAULTS.spokenBackground, seen)
     const canSpeak = (await $.session.info()).platform === 'macos'
     const replies = items.filter(one => one.kind === 'reply')
     const label = item.kind === 'plan' ? 'Plan' : `Reply ${replies.indexOf(item) + 1} of ${replies.length}`
@@ -1322,7 +1379,12 @@ export const register: Register = (on, options) => {
             <Text color={TOOL}>ctrl+x tab: read</Text>
           </Box>
         )}
-        {sectionsDrawn(ui, sectionsOf(item.text) ?? [item.text.trim()], codeTint)}
+        {sectionsDrawn(
+          ui,
+          sectionsOf(item.text) ?? [item.text.trim()],
+          codeTint,
+          isSpeaking && speaking !== undefined ? { part: speaking.part, tint: spokenTint } : undefined,
+        )}
       </Box>
     )
   })

@@ -254,7 +254,9 @@ frame and row tints included, away from the tool rows around it.
 | `Esc`     | Back to the prompt; `ctrl+x tab` comes back to the pane  |
 
 Speech uses `say` in the voice and rate set in System Settings ›
-Accessibility › Spoken Content. The list comes from the session's
+Accessibility › Spoken Content. It reads a heading, paragraph or bullet
+at a time, and the part being read sits on its own tint, set by the
+`spokenBackground` option. Code blocks are skipped. The list comes from the session's
 transcript, so replies from before the pane opened are there too, and a
 reply joins it when its turn ends.
 

@@ -1091,6 +1091,10 @@ const VOICE_PLIST = `<plist><dict>
 
 const replies = (on: Parameters<TestBody>[1], platform = 'macos') => {
   const spoken: { argv: readonly string[]; input?: string }[] = []
+  // Each say runs until the test finishes it; settle lets the speech loop
+  // run on after each step.
+  const finish: (() => void)[] = []
+  const clock = mock.clock(on)
   const opened: unknown[] = []
 
   engine(on)
@@ -1102,8 +1106,8 @@ const replies = (on: Parameters<TestBody>[1], platform = 'macos') => {
   }))
   on('process.spawn', async function* (_, e) {
     spoken.push({ argv: e.argv, input: e.input })
-    // say, still speaking until stopped.
-    await new Promise(() => {})
+    // say, still speaking until the test finishes it.
+    await new Promise<void>(resolve => finish.push(resolve))
 
     return { value: { code: 0, signal: null } } as never
   })
@@ -1116,7 +1120,7 @@ const replies = (on: Parameters<TestBody>[1], platform = 'macos') => {
     return { value: { isPlaced: true } as never }
   })
 
-  return { spoken, opened }
+  return { spoken, opened, finish, settle: () => clock.advance(1000) }
 }
 
 const openReplies = async ($: Parameters<TestBody>[0]) =>
@@ -1168,27 +1172,42 @@ test('/replies opens a pane on the newest reply, and j and k step through replie
   await ui.unmount()
 })
 
-test('/replies reads a reply aloud in the Spoken Content voice; s again stops', async ($, on) => {
-  const { spoken } = replies(on)
+test('/replies reads a reply aloud part by part in the Spoken Content voice, tinting each; s again stops', async ($, on) => {
+  const { spoken, finish, settle } = replies(on)
   await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true } as never)
   await openReplies($)
 
   const ui = await $.ui.mount(repliesPane(true) as never)
+  const tinted = async () =>
+    (await ui.findAll({ type: 'Box' }))
+      .filter(found => found.props.backgroundColor === '#434c5e')
+      .map(found => found.text)
 
   await ui.press({ key: 'speak' })
-  await settleSpeech()
+  await settle()
   expect(spoken[0]?.argv).toEqual(['say', '-v', 'Zoe (Premium)', '-r', '194', '-f', '-'])
-  expect(spoken[0]?.input).toBe('Second answer,\nin two parts.')
+  expect(spoken.map(one => one.input)).toEqual(['Second answer,'])
+  expect(await tinted()).toEqual(['Second answer,'])
   expect(await texts(ui)).toContain('speaking')
-  expect(await hotkeys(ui)).toContain('s')
   expect(await texts(ui)).toContain('s stop')
 
-  await ui.press({ key: 'speak' })
-  await settleSpeech()
+  // The first part done: the next is read and tinted.
+  finish[0]?.()
+  await settle()
+  expect(spoken.map(one => one.input)).toEqual(['Second answer,', 'in two parts.'])
+  expect(await tinted()).toEqual(['in two parts.'])
+
+  // Stopping waits on say ending, as the engine kills it; the stand-in's
+  // say must be let go while the press is under way.
+  const stopping = ui.press({ key: 'speak' })
+  for (const done of finish) done()
+  await stopping
+  await settle()
   expect(await texts(ui)).not.toContain('speaking')
   expect(await texts(ui)).toContain('s speak')
+  expect(await tinted()).toEqual([])
   // Stopped, not started again.
-  expect(spoken).toHaveLength(1)
+  expect(spoken).toHaveLength(2)
   await ui.unmount()
 })
 
@@ -1208,10 +1227,6 @@ test('/replies offers no speech off macOS, and needs focus for its keys', async 
   expect(await texts(resting)).toContain('ctrl+x tab: read')
   await resting.unmount()
 })
-
-const settleSpeech = async () => {
-  for (let turn = 0; turn < 50; turn += 1) await Promise.resolve()
-}
 
 const hotkeys = async (ui: Drawing): Promise<string[]> =>
   (await ui.findAll({ type: 'Button' })).flatMap(found => {

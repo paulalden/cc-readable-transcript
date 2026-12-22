@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.0 (2026-12-22)
+
+- **Speech follows the text:** `s` in `/replies` reads a reply a heading,
+  paragraph or bullet at a time, and the part being read sits on a tint
+  that moves with the voice. The new `spokenBackground` option sets it.
+
 ## 0.19.0 (2026-12-21)
 
 - **`/replies`:** a pane that shows Claude's replies and plans one at a
