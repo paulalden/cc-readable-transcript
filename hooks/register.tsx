@@ -145,6 +145,10 @@ const reading: { items: Reply[]; at: number } = { items: [], at: 0 }
 
 // The session's replies, from its transcript: the last 4 MiB of it, as a
 // long session's file is larger; the line cut at the start is skipped.
+// A forked session has no transcript until its first turn ends, and a mod
+// can't read the session it came from.
+const NO_REPLIES = 'No replies yet: they show here once a turn ends.'
+
 async function sessionReplies($: EngineInterface): Promise<Reply[]> {
   try {
     const { transcriptPath } = await $.session.info()
@@ -1303,7 +1307,7 @@ export const register: Register = (on, options) => {
     await $.ui.open({ id: REPLIES, title: 'Replies', rows: REPLIES_ROWS, focus: true })
 
     return {
-      text: reading.items.length === 0 ? 'No replies yet.' : 'Replies: j older, k newer, s speaks, Esc back.',
+      text: reading.items.length === 0 ? NO_REPLIES : 'Replies: j older, k newer, s speaks, Esc back.',
     }
   })
 
@@ -1334,7 +1338,7 @@ export const register: Register = (on, options) => {
     const { items, at } = reading
     const item = items[items.length - 1 - at]
 
-    if (item === undefined) return <Text color={TOOL}>No replies yet.</Text>
+    if (item === undefined) return <Text color={TOOL}>{NO_REPLIES}</Text>
 
     const codeTint = await tintFor($, CODE_BACKGROUND, DEFAULTS.codeBackground, seen)
     const isSpeaking = speaking?.at === at

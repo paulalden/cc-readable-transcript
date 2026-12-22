@@ -1107,7 +1107,7 @@ const VOICE_PLIST = `<plist><dict>
 </array>
 </dict></plist>`
 
-const replies = (on: Parameters<TestBody>[1], platform = 'macos') => {
+const replies = (on: Parameters<TestBody>[1], platform = 'macos', hasTranscript = true) => {
   const spoken: { argv: readonly string[]; input?: string }[] = []
   // Each say runs until the test finishes it; settle lets the speech loop
   // run on after each step.
@@ -1117,7 +1117,11 @@ const replies = (on: Parameters<TestBody>[1], platform = 'macos') => {
 
   engine(on)
   on('session.info', () => ({ value: { transcriptPath: '/t.jsonl', platform } as never }))
-  on('fs.stat', () => ({ value: { size: TRANSCRIPT.length } as never }))
+  on('fs.stat', () => {
+    if (!hasTranscript) throw new Error('ENOENT')
+
+    return { value: { size: TRANSCRIPT.length } as never }
+  })
   on('fs.read', () => ({ value: TRANSCRIPT }))
   on('process.run', () => ({
     value: { exitCode: 0, stdout: VOICE_PLIST, stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
@@ -1159,6 +1163,19 @@ const repliesPane = (isFocused: boolean) => ({
 
 const texts = async (ui: Drawing): Promise<string> =>
   (await ui.findAll({ type: 'Text' })).map(found => found.text).join('|')
+
+// A forked session has no transcript file until its first turn ends.
+test('/replies with no transcript yet says when replies will show', async ($, on) => {
+  replies(on, 'macos', false)
+  await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true } as never)
+
+  expect(String((await openReplies($) as { text?: string }).text)).toBe('No replies yet: they show here once a turn ends.')
+
+  const ui = await $.ui.mount(repliesPane(true) as never)
+
+  expect(await texts(ui)).toContain('No replies yet: they show here once a turn ends.')
+  await ui.unmount()
+})
 
 test('/replies opens a pane on the newest reply, and j and k step through replies and plans', async ($, on) => {
   const { opened } = replies(on)

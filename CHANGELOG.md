@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.0 (2026-12-22)
+
+- **Readable dim text in `nord-kitty`:** its `inactive` colour, used for
+  "Worked for 12s" and the times on reply borders, is now slot 21, the tool
+  rows' grey: 4.8:1 on the tint, up from 1.4:1.
+- **`/replies` with nothing to show** says replies appear once a turn ends.
+  A forked session has no transcript until then.
+
 ## 0.20.0 (2026-12-22)
 
 - **Speech follows the text:** `s` in `/replies` reads a reply a heading,
