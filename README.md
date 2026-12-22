@@ -79,6 +79,19 @@ claude plugin install cc-readable-transcript --marketplace paulalden/cc-readable
 In the desktop app: click + next to the prompt box, then Plugins, Add
 marketplace with `paulalden/cc-readable-transcript`, then Add plugin.
 
+From a clone, which the tmux scripts in `bin/` need:
+
+```
+git clone https://github.com/paulalden/cc-readable-transcript ~/cc-readable-transcript
+```
+
+Then add its folder to `~/.claude/settings.json` in place of the install
+above. Separate more than one folder with `:`.
+
+```json
+{ "env": { "CLAUDE_CODE_PLUGIN_DIRS": "~/cc-readable-transcript" } }
+```
+
 ## Colours
 
 Each colour is an option, set when you install or later in `/config`. A
@@ -131,6 +144,9 @@ gets have no faint yellow or green.
 pane, set it to about 90 so each line stays short and the eye finds the next
 line's start. The default, `0`, draws them as wide as the pane. A pane
 narrower than the option is unaffected.
+
+With a width set, the mod draws every reply itself, as row tints do:
+Claude Code won't draw a reply inside a fixed width.
 
 ## Row tints
 
@@ -274,7 +290,8 @@ the mod itself, `/replies` included, works in any terminal.
 - **`copy-clean.pl`:** strips the frames from text copied out of the pane, so
   a reply pastes as plain text with its wrapped lines joined.
 
-Bind them in `tmux.conf`, with the path to your copy of this repo:
+They run from a clone of this repo: see Install. Bind them in
+`tmux.conf`, with the path to your clone:
 
 ```
 bind r display-popup -E -w 90 -h 90% "~/cc-readable-transcript/bin/claude-replies.sh"
@@ -301,7 +318,7 @@ line has no time.
 
 ## Tested on
 
-- **Claude Code:** 2.1.326.
+- **Claude Code:** 2.1.326 to 2.1.352.
 - **View:** the standard terminal view, not fullscreen.
 - **Terminal:** Kitty, inside tmux.
 - **Not tested:** the desktop app, light terminals.
