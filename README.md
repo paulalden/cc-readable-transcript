@@ -4,7 +4,7 @@ A Claude Code mod that makes the terminal transcript easier to scan.
 Replies, your messages and the spinner get thin coloured frames, and tool
 calls shrink to quiet one-line rows.
 
-![Background tasks, replies and the spinner](docs/notice.png)
+![Your message, quiet tool rows, and a reply with row tints, a code block and a section rule](docs/overview.png)
 
 ## What it changes
 
@@ -25,7 +25,7 @@ calls shrink to quiet one-line rows.
 
 `ctrl+o` still shows everything in full.
 
-![A long reply](docs/long.png)
+![A longer reply, each paragraph and list item on its own band](docs/tints.png)
 
 ## Install
 
@@ -94,6 +94,8 @@ newest first, away from the tool rows.
 Speech uses the voice set in System Settings › Accessibility › Spoken
 Content.
 
+![/replies reading a reply aloud, the part being read on its own tint](docs/replies.png)
+
 ## Theme
 
 The plugin brings a Nord theme for Claude Code, used in the screenshots.
@@ -158,6 +160,8 @@ Three scripts in `bin/`, run from a clone:
   0.53+ and Python 3.
 - **`claude-reply-nav.sh`:** jumps between replies in copy mode.
 - **`copy-clean.pl`:** strips the frames from copied text.
+
+![The replies popup under tmux](docs/popup.png)
 
 In `tmux.conf`:
 
