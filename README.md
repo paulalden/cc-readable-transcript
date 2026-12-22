@@ -1,3 +1,7 @@
+<p align="center">
+  <img width="320" alt="cc-readable-transcript logo: a prism splitting a beam of light into coloured lines of code" src="docs/logo.png" />
+</p>
+
 # cc-readable-transcript
 
 A Claude Code mod that makes the terminal transcript easier to scan.
