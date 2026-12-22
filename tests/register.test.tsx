@@ -427,6 +427,24 @@ test('a reply is no wider than the reply width option', { options: { replyWidth:
   expect(await replyIn($, 'width-narrow', 80)).toBeUndefined()
 })
 
+// Claude Code refuses its own drawing under a Box given a width, so a capped
+// reply is drawn by the mod.
+test('a reply capped by the reply width option is drawn by the mod', { options: { replyWidth: 90 } }, async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'AssistantMessage',
+    requestId: 'width-mod',
+    props: { text: 'Hello', isFirstOfReply: true },
+    viewport: { columns: 150, rows: 40 },
+  })
+
+  expect(await shown(ui)).toBeUndefined()
+  expect((await ui.findAll({ type: 'Markdown' })).map(found => found.text)).toEqual(['Hello'])
+  await ui.unmount()
+})
+
 test('with no reply width set, a reply is as wide as the pane', async ($, on) => {
   engine(on)
 
@@ -1189,7 +1207,7 @@ test('/replies reads a reply aloud part by part in the Spoken Content voice, tin
   expect(spoken.map(one => one.input)).toEqual(['Second answer,'])
   expect(await tinted()).toEqual(['Second answer,'])
   expect(await texts(ui)).toContain('speaking')
-  expect(await texts(ui)).toContain('s stop')
+  expect(await texts(ui)).toContain('stop')
 
   // The first part done: the next is read and tinted.
   finish[0]?.()
@@ -1204,7 +1222,7 @@ test('/replies reads a reply aloud part by part in the Spoken Content voice, tin
   await stopping
   await settle()
   expect(await texts(ui)).not.toContain('speaking')
-  expect(await texts(ui)).toContain('s speak')
+  expect(await texts(ui)).toContain('speak')
   expect(await tinted()).toEqual([])
   // Stopped, not started again.
   expect(spoken).toHaveLength(2)

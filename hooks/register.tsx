@@ -861,19 +861,21 @@ export const register: Register = (on, options) => {
     // A rewritten text may hold no control characters.
     const body = stripControl(stamp ? text.slice(stamp[0].length) : text)
     const time = stamp?.[1]?.slice(1, -1)
-    // Replies with separators or headings are drawn by the mod; with row
-    // tints on, every reply with text; any other as Claude Code draws it.
-    const sections =
-      e.surface !== 'terminal'
-        ? undefined
-        : (sectionsOf(body) ??
-          (hasHeading(body) || (ROW_TINT !== undefined && body.trim() !== '') ? [body.trim()] : undefined))
-    const codeTint = await tintFor($, CODE_BACKGROUND, DEFAULTS.codeBackground, seen)
     // The whole reply, frame and bottom line too, no wider than the option
     // says; in a narrower pane, the pane's width.
     const columns = e.viewport?.columns
     const width =
       REPLY_WIDTH > 0 && columns !== undefined && columns > REPLY_WIDTH ? REPLY_WIDTH : undefined
+    // Replies with separators or headings are drawn by the mod; with row
+    // tints on, or a width to keep to, as Claude Code refuses its own
+    // drawing under a Box given a width, every reply with text; any other
+    // as Claude Code draws it.
+    const isMine = ROW_TINT !== undefined || width !== undefined
+    const sections =
+      e.surface !== 'terminal'
+        ? undefined
+        : (sectionsOf(body) ?? (hasHeading(body) || (isMine && body.trim() !== '') ? [body.trim()] : undefined))
+    const codeTint = await tintFor($, CODE_BACKGROUND, DEFAULTS.codeBackground, seen)
 
     // With separators: each section drawn as Claude Code draws a reply's
     // text, and a faint rule across the frame between them, joined to the
@@ -892,7 +894,7 @@ export const register: Register = (on, options) => {
       )
 
     return (
-      <Box flexDirection="column" width={width}>
+      <Box flexDirection="column" width={sections === undefined ? undefined : width}>
         {framed}
         {/* The line fills what the time leaves: in a Box of its own, so it
             breaks at that Box's end rather than moving below, and is
@@ -1359,16 +1361,16 @@ export const register: Register = (on, options) => {
         {e.props.isFocused ? (
           <Box flexDirection="row" height={1} marginBottom={1}>
             <Button key="older" hotkey="j" plain onPress={() => step(1)}>
-              <Text color={TOOL}>j older</Text>
+              <Text color={TOOL}>older</Text>
             </Button>
             <Text>  </Text>
             <Button key="newer" hotkey="k" plain onPress={() => step(-1)}>
-              <Text color={TOOL}>k newer</Text>
+              <Text color={TOOL}>newer</Text>
             </Button>
             <Text>  </Text>
             {canSpeak ? (
               <Button key="speak" hotkey="s" plain onPress={() => spoken($, item.text, at)}>
-                <Text color={TOOL}>{isSpeaking ? 's stop' : 's speak'}</Text>
+                <Text color={TOOL}>{isSpeaking ? 'stop' : 'speak'}</Text>
               </Button>
             ) : null}
             {canSpeak ? <Text>  </Text> : null}

@@ -5,6 +5,10 @@
 - **Speech follows the text:** `s` in `/replies` reads a reply a heading,
   paragraph or bullet at a time, and the part being read sits on a tint
   that moves with the voice. The new `spokenBackground` option sets it.
+- **Fixed:** `/replies` buttons read `j: older`, not `j: j older`.
+- **Fixed:** with `replyWidth` set, a plain reply no longer fails to draw.
+  Claude Code refuses its own drawing inside a fixed width, so a capped
+  reply is drawn by the mod.
 
 ## 0.19.0 (2026-12-21)
 
