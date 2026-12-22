@@ -82,14 +82,14 @@ marketplace with `paulalden/cc-readable-transcript`, then Add plugin.
 From a clone, which the tmux scripts in `bin/` need:
 
 ```
-git clone https://github.com/paulalden/cc-readable-transcript ~/cc-readable-transcript
+git clone https://github.com/paulalden/cc-readable-transcript /path/to/cc-readable-transcript
 ```
 
 Then add its folder to `~/.claude/settings.json` in place of the install
 above. Separate more than one folder with `:`.
 
 ```json
-{ "env": { "CLAUDE_CODE_PLUGIN_DIRS": "~/cc-readable-transcript" } }
+{ "env": { "CLAUDE_CODE_PLUGIN_DIRS": "/path/to/cc-readable-transcript" } }
 ```
 
 ## Colours
@@ -294,13 +294,13 @@ They run from a clone of this repo: see Install. Bind them in
 `tmux.conf`, with the path to your clone:
 
 ```
-bind r display-popup -E -w 90 -h 90% "~/cc-readable-transcript/bin/claude-replies.sh"
-bind k run-shell '~/cc-readable-transcript/bin/claude-reply-nav.sh start #{pane_id}'
-bind -T copy-mode-vi Tab run-shell '~/cc-readable-transcript/bin/claude-reply-nav.sh newer #{pane_id}'
-bind -T copy-mode-vi BTab run-shell '~/cc-readable-transcript/bin/claude-reply-nav.sh older #{pane_id}'
-bind -T copy-mode-vi s run-shell '~/cc-readable-transcript/bin/claude-reply-nav.sh say #{pane_id}'
+bind r display-popup -E -w 90 -h 90% "/path/to/cc-readable-transcript/bin/claude-replies.sh"
+bind k run-shell '/path/to/cc-readable-transcript/bin/claude-reply-nav.sh start #{pane_id}'
+bind -T copy-mode-vi Tab run-shell '/path/to/cc-readable-transcript/bin/claude-reply-nav.sh newer #{pane_id}'
+bind -T copy-mode-vi BTab run-shell '/path/to/cc-readable-transcript/bin/claude-reply-nav.sh older #{pane_id}'
+bind -T copy-mode-vi s run-shell '/path/to/cc-readable-transcript/bin/claude-reply-nav.sh say #{pane_id}'
 set-hook -g pane-mode-changed "if -F '#{&&:#{!=:#{pane_in_mode},1},#{@claude_reply_snap}}' 'set -pu @claude_reply_snap'"
-bind -T copy-mode-vi y send-keys -X copy-pipe-and-cancel "perl ~/cc-readable-transcript/bin/copy-clean.pl claude #{pane_width} | pbcopy"
+bind -T copy-mode-vi y send-keys -X copy-pipe-and-cancel "perl /path/to/cc-readable-transcript/bin/copy-clean.pl claude #{pane_width} | pbcopy"
 ```
 
 The hook clears the copy of the pane `claude-reply-nav.sh` keeps while you

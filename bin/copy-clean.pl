@@ -1,7 +1,7 @@
 #!/usr/bin/env perl
 
-# Clean text copied from tmux before it reaches the clipboard. Called by
-# dotfiles' copy-clipboard.sh, or your own copy-pipe command.
+# Clean text copied from tmux before it reaches the clipboard. Called from
+# your tmux copy-pipe command.
 #
 #   copy-clean.pl [pane-command] [pane-width] < copied-text
 #
