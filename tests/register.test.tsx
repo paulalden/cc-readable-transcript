@@ -1207,12 +1207,17 @@ test('/replies opens a pane on the newest reply, and j and k step through replie
   await ui.unmount()
 })
 
-test('/replies reads a reply aloud part by part in the Spoken Content voice, tinting each; s again stops', async ($, on) => {
+// Slow: each look at the drawing takes about half a second.
+test('/replies reads a reply aloud part by part in the Spoken Content voice, tinting each; s again stops', { timeoutMs: 15000 }, async ($, on) => {
   const { spoken, finish, settle } = replies(on)
   await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true } as never)
   await openReplies($)
 
   const ui = await $.ui.mount(repliesPane(true) as never)
+  // The part being read carries the key the pane scrolls to. The test kit
+  // has no answer for $.ui.scroll, so the scroll itself is checked live.
+  const keyed = async () =>
+    (await ui.findAll({ type: 'Box' })).filter(found => found.key === 'spoken part').map(found => found.text)
   const tinted = async () =>
     (await ui.findAll({ type: 'Box' }))
       .filter(found => found.props.backgroundColor === '#434c5e')
@@ -1223,6 +1228,7 @@ test('/replies reads a reply aloud part by part in the Spoken Content voice, tin
   expect(spoken[0]?.argv).toEqual(['say', '-v', 'Zoe (Premium)', '-r', '194', '-f', '-'])
   expect(spoken.map(one => one.input)).toEqual(['Second answer,'])
   expect(await tinted()).toEqual(['Second answer,'])
+  expect(await keyed()).toEqual(['Second answer,'])
   expect(await texts(ui)).toContain('speaking')
   expect(await texts(ui)).toContain('stop')
 
@@ -1231,6 +1237,7 @@ test('/replies reads a reply aloud part by part in the Spoken Content voice, tin
   await settle()
   expect(spoken.map(one => one.input)).toEqual(['Second answer,', 'in two parts.'])
   expect(await tinted()).toEqual(['in two parts.'])
+  expect(await keyed()).toEqual(['in two parts.'])
 
   // Stopping waits on say ending, as the engine kills it; the stand-in's
   // say must be let go while the press is under way.

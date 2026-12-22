@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.0 (2026-12-22)
+
+- **`/replies` follows the voice:** while `s` reads a reply aloud, the pane
+  scrolls so the part being read sits at its top, even in a short pane.
+
 ## 0.21.0 (2026-12-22)
 
 - **Readable dim text in `nord-kitty`:** its `inactive` colour, used for

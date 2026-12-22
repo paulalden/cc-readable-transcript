@@ -92,7 +92,7 @@ newest first, away from the tool rows.
 | --------- | -------------------------------------------- |
 | `j` / `k` | older / newer                                |
 | `↑` / `↓` | scroll                                       |
-| `s`       | read aloud, a paragraph at a time; again to stop (macOS) |
+| `s`       | read aloud, a paragraph at a time, the pane following; again to stop (macOS) |
 | `Esc`     | back to the prompt; `ctrl+x tab` returns     |
 
 Speech uses the voice set in System Settings › Accessibility › Spoken

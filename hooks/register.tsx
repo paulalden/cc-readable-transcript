@@ -165,6 +165,8 @@ async function sessionReplies($: EngineInterface): Promise<Reply[]> {
 // The reply being read aloud, by its place in the pane, the part of it the
 // voice is on, and how to stop it.
 let speaking: { at: number; part: number; stop: () => void } | undefined
+// The key of the part being read, which the pane scrolls to.
+const SPOKEN_PART = 'spoken part'
 let voice: Promise<string[]> | undefined
 
 function speechStopped($: EngineInterface): void {
@@ -212,6 +214,16 @@ function spoken($: EngineInterface, text: string, at: number): void {
 
         mine.part = part
         $.ui.invalidate('ui.render')
+        // The pane follows the voice: the part being read moves to its top,
+        // once it is redrawn; scrolled straight away it finds the last part.
+        void $.clock
+          .sleep(100)
+          .then(() =>
+            speaking === mine && mine.part === part
+              ? $.ui.scroll({ to: { key: SPOKEN_PART }, in: REPLIES, block: 'start' })
+              : undefined,
+          )
+          .catch(() => undefined)
 
         const stream = $.process.spawn({ argv: ['say', ...args, '-f', '-'], input: words })
 
@@ -793,7 +805,7 @@ export const register: Register = (on, options) => {
                     const tint = isSpoken() ? spoken?.tint : undefined
 
                     return (
-                      <Box key={`block ${index}`} marginTop={index === 0 ? 0 : 1} backgroundColor={tint}>
+                      <Box key={tint === undefined ? `block ${index}` : SPOKEN_PART} marginTop={index === 0 ? 0 : 1} backgroundColor={tint}>
                         <Text bold color={block.level <= 2 ? PROSE : undefined} backgroundColor={tint} wrap="wrap">
                           {block.text}
                         </Text>
@@ -804,15 +816,19 @@ export const register: Register = (on, options) => {
                   // Every other paragraph or bullet on the band, the gap
                   // between paragraphs left bare.
                   <Box key={`block ${index}`} flexDirection="column" marginTop={index === 0 ? 0 : 1}>
-                    {chunksOf(block.text).map((chunk, at) => (
-                      <Box
-                        key={`chunk ${at}`}
-                        marginTop={at > 0 && chunk.gap ? 1 : 0}
-                        backgroundColor={isSpoken() ? spoken?.tint : at % 2 === 1 ? ROW_TINT : undefined}
-                      >
-                        <Markdown text={chunk.text} />
-                      </Box>
-                    ))}
+                    {chunksOf(block.text).map((chunk, at) => {
+                      const isRead = isSpoken()
+
+                      return (
+                        <Box
+                          key={isRead ? SPOKEN_PART : `chunk ${at}`}
+                          marginTop={at > 0 && chunk.gap ? 1 : 0}
+                          backgroundColor={isRead ? spoken?.tint : at % 2 === 1 ? ROW_TINT : undefined}
+                        >
+                          <Markdown text={chunk.text} />
+                        </Box>
+                      )
+                    })}
                   </Box>
                 ) : block.kind === 'text' ? (
                   <Box key={`block ${index}`} marginTop={index === 0 ? 0 : 1}>
