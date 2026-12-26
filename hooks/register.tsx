@@ -11,9 +11,9 @@ import { clockOf, repliesOf, spokenOf, voiceArgs, type Reply } from './replies'
 
 // The colours, each set in the plugin's options; these are the defaults,
 // from Nord. A colour is a hex code, a name such as "magenta", or
-// ansi256(N). Under tmux, Claude Code draws with 256 colours, so a hex code
-// becomes the nearest of them; for the exact colour, set your terminal's
-// palette entry N to it and use ansi256(N).
+// ansi256(N). Under tmux, Claude Code draws with 256 colours unless
+// CLAUDE_CODE_TMUX_TRUECOLOR is set, so a hex code becomes the nearest of
+// them.
 const DEFAULTS = {
   prose: '#c895bf',
   prompt: '#88c0d0',
@@ -47,7 +47,7 @@ const DEFAULTS = {
 
 type Colours = typeof DEFAULTS
 
-// Under tmux, Claude Code draws with 256 colours, and the nearest of them to
+// Where Claude Code draws with 256 colours under tmux, the nearest of them to
 // the default tints is a light grey. There, a tint left at its default is
 // the grey Claude Code puts behind your messages instead.
 const TINT_UNDER_TMUX = 'ansi256(237)'
@@ -57,15 +57,18 @@ async function tintFor(
   $: { env: { get: (name: string) => Promise<string | undefined> } },
   configured: string,
   standard: string,
-  seen: { tmux?: Promise<boolean> },
+  seen: { isRounded?: Promise<boolean> },
 ): Promise<string> {
   if (configured !== standard) {
     return configured
   }
 
-  seen.tmux ??= $.env.get('TMUX').then(Boolean, () => false)
+  seen.isRounded ??= Promise.all([$.env.get('TMUX'), $.env.get('CLAUDE_CODE_TMUX_TRUECOLOR')]).then(
+    ([tmux, exact]) => Boolean(tmux) && !exact,
+    () => false,
+  )
 
-  return (await seen.tmux) ? TINT_UNDER_TMUX : configured
+  return (await seen.isRounded) ? TINT_UNDER_TMUX : configured
 }
 
 const COLOUR = /^(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3}|[a-zA-Z]+|ansi256\(\d{1,3}\))$/
@@ -692,7 +695,7 @@ export const register: Register = (on, options) => {
   const ROW_TINT = rowTint(options)
 
   // Whether Claude Code is drawing under tmux, once asked.
-  const seen: { tmux?: Promise<boolean> } = {}
+  const seen: { isRounded?: Promise<boolean> } = {}
   // Each folder's repository, for the welcome, once asked.
   const repositories = new Map<string, Promise<Repository | undefined>>()
 

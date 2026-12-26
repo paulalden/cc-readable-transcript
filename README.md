@@ -107,54 +107,26 @@ Pick it in `/theme`.
 
 ## Under tmux
 
-tmux rounds colours to its 256-colour palette, so dark tints can blur
-together. Default tints switch to grey under tmux.
-
-For exact colours, set spare palette slots in your terminal and use
-`ansi256(N)`. The `nord-kitty` theme uses slots 17 to 32. In `kitty.conf`:
+Claude Code rounds colours to 256 under tmux, so dark tints can blur
+together, and the default tints switch to grey. For exact colours, let tmux
+pass them through, in `tmux.conf`:
 
 ```
-color17 #333a47
-color18 #929cb0
-color19 #c895bf
-color20 #88c0d0
-color21 #616d85
-color23 #2e4440
-color24 #4c3841
-color25 #2e5f41
-color26 #7f4044
-color27 #ebcb8b
-color28 #a3be8c
-color29 #bf616a
-color30 #343942
-color31 #323842
-color32 #464f62
+set -as terminal-overrides ',*:RGB'
 ```
 
-Then in `~/.claude/settings.json`:
+Then tell Claude Code, in `~/.claude/settings.json`:
 
 ```json
-{
-  "theme": "custom:cc-readable-transcript:nord-kitty",
-  "pluginConfigs": {
-    "cc-readable-transcript@cc-readable-transcript": {
-      "options": {
-        "prose": "ansi256(19)",
-        "prompt": "ansi256(20)",
-        "tool": "ansi256(21)",
-        "toolLine": "ansi256(27)",
-        "toolBackground": "ansi256(30)",
-        "spinner": "ansi256(27)",
-        "spinnerBackground": "ansi256(30)",
-        "turnEnd": "ansi256(32)",
-        "turnEndBackground": "ansi256(31)",
-        "done": "ansi256(28)",
-        "error": "ansi256(29)"
-      }
-    }
-  }
-}
+{ "env": { "CLAUDE_CODE_TMUX_TRUECOLOR": "1" } }
 ```
+
+Reload tmux and restart Claude Code.
+
+The `nord-kitty` theme does the same job with Kitty palette slots, for a
+tmux that can't pass colours through. Copy the slots from my
+[kitty.conf](https://github.com/paulalden/dotfiles/blob/main/kitty/kitty.conf)
+and use `ansi256(N)` for the options.
 
 ### tmux scripts
 

@@ -866,6 +866,27 @@ test('under tmux, the default tool tint is the grey behind your messages', async
   await ui.unmount()
 })
 
+test('under tmux in exact colours, the default tool tint is kept', async ($, on) => {
+  engine(on, undefined, { TMUX: '/tmp/tmux-501/default,1,0', CLAUDE_CODE_TMUX_TRUECOLOR: '1' })
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'terminal',
+    component: 'ToolUse',
+    requestId: 'tool-tmux-exact',
+    props: {
+      tool_use_id: 'toolu_6',
+      tool: 'Bash',
+      input: { command: 'ls' },
+      isRunning: false,
+      isErrored: false,
+      isInterrupted: false,
+    },
+  })
+
+  expect((await ui.find({ type: 'Text', text: 'Bash(ls)' }))?.props.backgroundColor).toBe('#343942')
+  await ui.unmount()
+})
+
 test('under tmux, a tool tint set in the options is kept', { options: { toolBackground: 'ansi256(30)' } }, async ($, on) => {
   engine(on, undefined, { TMUX: '/tmp/tmux-501/default,1,0' })
   const ui = await $.ui.mount({

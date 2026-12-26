@@ -2,6 +2,7 @@
   "name": "Nord",
   "base": "dark",
   "overrides": {
+    "inactive": "#9da5b4",
     "permission": "#d08770",
     "planMode": "#88c0d0",
     "autoAccept": "#b48ead",

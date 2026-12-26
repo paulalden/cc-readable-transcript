@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.23.0 (2026-12-26)
+
+- **Exact colours under tmux:** with `CLAUDE_CODE_TMUX_TRUECOLOR` set, the
+  default tints are kept, not switched to grey. No palette slots needed.
+- **Readable dim text in `nord`:** its `inactive` colour now matches
+  `nord-kitty`'s.
+
 ## 0.22.0 (2026-12-22)
 
 - **`/replies` follows the voice:** while `s` reads a reply aloud, the pane
