@@ -153,7 +153,8 @@ bind -T copy-mode-vi y send-keys -X copy-pipe-and-cancel "perl /path/to/cc-reada
 
 ## Tested on
 
-Claude Code 2.1.326 to 2.1.352, in Kitty and tmux. Not tested on the
+Claude Code 2.1.332 to 2.1.352, in Kitty and tmux. From 2.1.326 it works too,
+but without the code block tint and the framed welcome. Not tested on the
 desktop app or light terminals.
 
 ## Developing
