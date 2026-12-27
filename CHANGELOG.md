@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.1 (2026-12-27)
+
+- **Reading a reply aloud in tmux:** `s` no longer runs lines together when
+  they have no full stop, such as list items.
+
 ## 0.23.0 (2026-12-26)
 
 - **Exact colours under tmux:** with `CLAUDE_CODE_TMUX_TRUECOLOR` set, the

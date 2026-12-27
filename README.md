@@ -159,7 +159,7 @@ desktop app or light terminals.
 ## Developing
 
 - **Run:** `claude --plugin-dir .`
-- **Test:** `claude plugin test .`
+- **Test:** `claude plugin test .`, and `bash tests/tools.test.sh` for the tmux tools
 - **Check:** `claude plugin validate .`
 
 Changes are in [CHANGELOG.md](CHANGELOG.md).

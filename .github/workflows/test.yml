@@ -1,0 +1,37 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  mod:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The oldest version the README says the mod is tested on.
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.326
+      - name: Validate the mod
+        run: claude plugin validate .
+      - name: Test the mod
+        run: claude plugin test .
+
+  tools:
+    runs-on: ubuntu-latest
+    env:
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tmux
+        run: command -v tmux || { sudo apt-get update -q && sudo apt-get install -yq tmux; }
+      - name: Lint the tmux tools and their tests
+        run: shellcheck -S warning bin/*.sh tests/tools.test.sh
+      - name: Test the tmux tools
+        run: bash tests/tools.test.sh

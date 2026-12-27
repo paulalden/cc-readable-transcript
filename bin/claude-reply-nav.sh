@@ -126,7 +126,7 @@ case "$action" in
     width=$(tmux display -p -t "$pane" '#{pane_width}')
     sed -n "$((from + 1)),$((to + 1))p" "$file" \
       | perl "$dir/copy-clean.pl" claude "$width" \
-      | perl -CSD -pe 's/[*`#]//g; s/^\s*[-•]\s+//; s/([^.:!?\s])\s*$/$1./' >"$file.say"
+      | perl -CSD -pe 's/[*`#]//g; s/^\s*[-•]\s+//; s/([^.:!?\s])[ \t]*$/$1./' >"$file.say"
     # Its pid is say's: the helper replaces itself with say, in the voice and
     # at the rate set in System Settings.
     nohup python3 -I "$dir/claude-replies.py" say "$file.say" >/dev/null 2>&1 &
