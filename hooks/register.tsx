@@ -88,6 +88,28 @@ const colours = (options: PluginOptions): Colours => {
   return Object.fromEntries(keys.map(key => [key, pick(key)])) as Colours
 }
 
+// The tool rows' default tint off the terminal: Nord yellow, mostly clear, so
+// it lifts the app's own background, light or dark, which no solid colour can.
+const APP_TOOL_BACKGROUND = '#ebcb8b14'
+
+// Off the terminal, ansi256(N) names nothing: which colour a slot holds is
+// the terminal's own business. A colour set that way is its default there,
+// and the tool rows' grey the app's own, so it reads on light and dark.
+const appColours = (options: PluginOptions): Colours => {
+  const chosen = colours(options)
+  const keys = Object.keys(DEFAULTS) as (keyof Colours)[]
+  const known = Object.fromEntries(
+    keys.map(key => [key, chosen[key].startsWith('ansi256') ? DEFAULTS[key] : chosen[key]]),
+  ) as Colours
+
+  return {
+    ...known,
+    tool: known.tool === DEFAULTS.tool ? 'inactive' : known.tool,
+    toolBackground:
+      known.toolBackground === DEFAULTS.toolBackground ? APP_TOOL_BACKGROUND : known.toolBackground,
+  }
+}
+
 // More rows than any one block draws, and more columns than any pane is
 // wide; the extra is clipped. Thin lines throughout: a thick ▌ beside thin
 // ones clashed.
@@ -674,6 +696,44 @@ const toolRows = (
   )
 }
 
+// The columns a reply's time takes at the right of its bottom line there:
+// the end of the line and a space either side, 3, and the time, 6.65 in
+// figures of one width, so the space on its left is always that on its right.
+const APP_TIME = 9.65
+
+// Off the terminal, in the desktop app say: text is proportional and its
+// lines have no fixed height, so a line drawn in characters breaks up and a
+// drawing pulled up over the row above loses its first line. The line down
+// the left is a thin filled Box beside the text instead, on a tint when one is
+// given.
+const appFramed = ({ Box }: Ui, drawn: RenderElement, color: string, tint?: string): RenderElement => (
+  <Box flexDirection="column" paddingLeft={1} backgroundColor={tint}>
+    {drawn}
+    <Box position="absolute" top={0} bottom={0} left={0} width={0.15} backgroundColor={color} />
+  </Box>
+)
+
+// A reply there: the terminal's frame, one thin line down the left, round the
+// corner and along the bottom, level with the time at its right end. A Box
+// has a border on all four sides or none, so this one is larger than the Box
+// it is clipped by, which hides its top and right.
+const appReply = ({ Box, Text }: Ui, drawn: RenderElement, color: string, time?: string): RenderElement => (
+  <Box flexDirection="column">
+    <Box flexDirection="column" paddingLeft={1}>
+      {drawn}
+    </Box>
+    <Box flexDirection="row" justifyContent="flex-end" minHeight={1} paddingRight={2}>
+      {time ? <Text dimColor tabular>{time}</Text> : null}
+    </Box>
+    <Box position="absolute" top={0} bottom={0} left={0} right={time ? APP_TIME : 0} overflow="hidden">
+      <Box position="absolute" top={-1} bottom={0.5} left={0} right={-2} borderStyle="round" borderColor={color} />
+    </Box>
+    {time ? (
+      <Box position="absolute" bottom={0.5} right={0} width={1} height={0.05} backgroundColor={color} />
+    ) : null}
+  </Box>
+)
+
 export const register: Register = (on, options) => {
   const {
     prose: PROSE,
@@ -691,6 +751,7 @@ export const register: Register = (on, options) => {
     codeBackground: CODE_BACKGROUND,
     spokenBackground: SPOKEN_BACKGROUND,
   } = colours(options)
+  const APP = appColours(options)
   const REPLY_WIDTH = replyWidth(options)
   const ROW_TINT = rowTint(options)
 
@@ -862,9 +923,53 @@ export const register: Register = (on, options) => {
     )
   }
 
+  // The /replies pane's text off the terminal, the part being read aloud, if
+  // any, on a tint: counted as spokenPartsOf counts them.
+  const appSections = (ui: Ui, sections: string[], spokenPart?: number): RenderElement => {
+    const { Box, Text, Markdown } = ui
+    let part = -1
+    const tint = () => {
+      part += 1
+
+      return part === spokenPart ? 'promptBorder' : undefined
+    }
+
+    return appFramed(
+      ui,
+      <Box flexDirection="column" gap={1}>
+        {sections.flatMap((section, at) =>
+          blocksOf(section).map((block, index) => (
+            <Box key={`${at} ${index}`} flexDirection="column">
+              {block.kind === 'heading' ? (
+                <Box backgroundColor={tint()}>
+                  <Text bold color={block.level <= 2 ? APP.prose : undefined}>
+                    {block.text}
+                  </Text>
+                </Box>
+              ) : block.kind === 'text' && spokenPart !== undefined ? (
+                chunksOf(block.text).map((chunk, i) => (
+                  <Box key={String(i)} marginTop={i > 0 && chunk.gap ? 1 : 0} backgroundColor={tint()}>
+                    <Markdown text={chunk.text} />
+                  </Box>
+                ))
+              ) : (
+                <Markdown text={block.text} />
+              )}
+            </Box>
+          )),
+        )}
+      </Box>,
+      APP.prose,
+    )
+  }
+
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
     const ui = $.ui.resolve(e)
     const { Box, Text, Markdown } = ui
+
+    if (e.props.isSummary && e.surface !== 'terminal') {
+      return appFramed(ui, await next(e), APP.prose)
+    }
 
     // The text Claude wrote between tool calls, collapsed to one row: the
     // line alone, over its ⏺, with no bottom line.
@@ -884,6 +989,11 @@ export const register: Register = (on, options) => {
     // A rewritten text may hold no control characters.
     const body = stripControl(stamp ? text.slice(stamp[0].length) : text)
     const time = stamp?.[1]?.slice(1, -1)
+
+    if (e.surface !== 'terminal') {
+      return appReply(ui, await next({ ...e, props: { ...e.props, text: body } }), APP.prose, time)
+    }
+
     // The whole reply, frame and bottom line too, no wider than the option
     // says; in a narrower pane, the pane's width.
     const columns = e.viewport?.columns
@@ -895,9 +1005,7 @@ export const register: Register = (on, options) => {
     // as Claude Code draws it.
     const isMine = ROW_TINT !== undefined || width !== undefined
     const sections =
-      e.surface !== 'terminal'
-        ? undefined
-        : (sectionsOf(body) ?? (hasHeading(body) || (isMine && body.trim() !== '') ? [body.trim()] : undefined))
+      sectionsOf(body) ?? (hasHeading(body) || (isMine && body.trim() !== '') ? [body.trim()] : undefined)
     const codeTint = await tintFor($, CODE_BACKGROUND, DEFAULTS.codeBackground, seen)
 
     // With separators: each section drawn as Claude Code draws a reply's
@@ -944,6 +1052,9 @@ export const register: Register = (on, options) => {
   // Your own messages: a line down the left and along the bottom, so they
   // stand out from Claude's replies.
   on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
+    // An app sets your messages apart itself.
+    if (e.surface !== 'terminal') return next(e)
+
     const ui = $.ui.resolve(e)
     const { Box, Text, Markdown } = ui
     const from = e.props.from
@@ -956,7 +1067,6 @@ export const register: Register = (on, options) => {
     if (
       from !== undefined &&
       e.props.isExpanded &&
-      e.surface === 'terminal' &&
       !MINE.has(e.props.origin.kind)
     ) {
       return (
@@ -1053,9 +1163,24 @@ export const register: Register = (on, options) => {
     const suffix = isRunning ? ' …' : isInterrupted ? ' (interrupted)' : ''
     const command = (e.props.input as { command?: unknown } | undefined)?.command
 
+    if (e.surface !== 'terminal') {
+      if (e.props.isExpanded) return next(e)
+
+      const { Text } = ui
+
+      return appFramed(
+        ui,
+        <Text color={isErrored || isInterrupted ? APP.error : APP.tool} wrap="truncate-end">
+          {iconOf(tool)} {tool}({summary(e.props.input)}){suffix}
+        </Text>,
+        APP.toolLine,
+        APP.toolBackground,
+      )
+    }
+
     // ctrl+o on a Bash call: the whole command, in the same grey as its
     // output, below the blank row Claude Code's own row opens with.
-    if (e.props.isExpanded && e.surface === 'terminal' && tool === 'Bash' && typeof command === 'string') {
+    if (e.props.isExpanded && tool === 'Bash' && typeof command === 'string') {
       const tint = await tintFor($, TOOL_BACKGROUND, DEFAULTS.toolBackground, seen)
       const { Box, Text } = ui
 
@@ -1076,11 +1201,6 @@ export const register: Register = (on, options) => {
 
     if (e.props.isExpanded) {
       const drawn = await next(e)
-
-      if (e.surface !== 'terminal') {
-        return drawn
-      }
-
       const tint = await tintFor($, TOOL_BACKGROUND, DEFAULTS.toolBackground, seen)
 
       return toolRows(ui, drawn, TOOL_LINE, OPENING_ROWS, tint)
@@ -1109,7 +1229,7 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'CodeBlock' }, async ($, e, next) => {
     const drawn = await next(e)
 
-    if (!e.props.isClosed) return drawn
+    if (!e.props.isClosed || e.surface !== 'terminal') return drawn
 
     const { Box, Text } = $.ui.resolve(e)
     const tint = await tintFor($, CODE_BACKGROUND, DEFAULTS.codeBackground, seen)
@@ -1220,6 +1340,29 @@ export const register: Register = (on, options) => {
     const ui = $.ui.resolve(e)
     const { Box, Text } = ui
     const isBash = e.props.tool === 'Bash'
+
+    if (e.surface !== 'terminal') {
+      const output = isBash && !e.props.isExpanded ? bashLines(e.props.output) : null
+
+      if (output === null) return appFramed(ui, await next(e), APP.toolLine, APP.toolBackground)
+
+      const more = output.length - MAX_RESULT_LINES
+
+      return appFramed(
+        ui,
+        <Box mono flexDirection="column">
+          {output.slice(0, MAX_RESULT_LINES).map((line, i) => (
+            <Text key={String(i)} color={APP.tool} wrap="truncate-end">
+              {oneLine(line, MAX_RESULT_WIDTH)}
+            </Text>
+          ))}
+          {more > 0 ? <Text color={APP.tool}>{`… +${more} lines`}</Text> : null}
+        </Box>,
+        APP.toolLine,
+        APP.toolBackground,
+      )
+    }
+
     const all = isBash && e.props.isExpanded ? bashAll(e.props.output) : null
 
     if (all !== null) {
@@ -1243,10 +1386,7 @@ export const register: Register = (on, options) => {
 
     if (lines === null) {
       const drawn = await next(e)
-      const tint =
-        e.surface === 'terminal'
-          ? await tintFor($, TOOL_BACKGROUND, DEFAULTS.toolBackground, seen)
-          : undefined
+      const tint = await tintFor($, TOOL_BACKGROUND, DEFAULTS.toolBackground, seen)
 
       return (
         <Box flexDirection="column" marginBottom={1}>
@@ -1288,17 +1428,14 @@ export const register: Register = (on, options) => {
   // blank row Claude Code's drawing opens with, on the tint in the
   // terminal. Expanded, each call is its own ToolUse row, styled above.
   on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
-    if (e.props.isExpanded) {
+    if (e.props.isExpanded || e.surface !== 'terminal') {
       return next(e)
     }
 
     const ui = $.ui.resolve(e)
     const { Box } = ui
     const drawn = await next(e)
-    const tint =
-      e.surface === 'terminal'
-        ? await tintFor($, TOOL_BACKGROUND, DEFAULTS.toolBackground, seen)
-        : undefined
+    const tint = await tintFor($, TOOL_BACKGROUND, DEFAULTS.toolBackground, seen)
 
     return (
       <Box flexDirection="column" marginBottom={1}>
@@ -1357,7 +1494,9 @@ export const register: Register = (on, options) => {
     const { items, at } = reading
     const item = items[items.length - 1 - at]
 
-    if (item === undefined) return <Text color={TOOL}>{NO_REPLIES}</Text>
+    const isApp = e.surface !== 'terminal'
+
+    if (item === undefined) return <Text color={isApp ? APP.tool : TOOL}>{NO_REPLIES}</Text>
 
     const codeTint = await tintFor($, CODE_BACKGROUND, DEFAULTS.codeBackground, seen)
     const isSpeaking = speaking?.at === at
@@ -1369,6 +1508,38 @@ export const register: Register = (on, options) => {
       speechStopped($)
       reading.at = Math.min(Math.max(reading.at + by, 0), items.length - 1)
       $.ui.invalidate('ui.render')
+    }
+
+    if (isApp) {
+      return (
+        <Box flexDirection="column" gap={1}>
+          <Box flexDirection="row">
+            <Text color={APP.prose} bold>
+              {label}
+            </Text>
+            <Text color={APP.tool}>
+              {` · ${clockOf(item.time)}${isSpeaking ? ' · speaking' : ''}`}
+            </Text>
+          </Box>
+          <Box flexDirection="row" gap={1}>
+            <Button key="older" hotkey="j" label="Older" onPress={() => step(1)} />
+            <Button key="newer" hotkey="k" label="Newer" onPress={() => step(-1)} />
+            {canSpeak ? (
+              <Button
+                key="speak"
+                hotkey="s"
+                label={isSpeaking ? 'Stop' : 'Speak'}
+                onPress={() => spoken($, item.text, at)}
+              />
+            ) : null}
+          </Box>
+          {appSections(
+            ui,
+            sectionsOf(item.text) ?? [item.text.trim()],
+            isSpeaking ? speaking?.part : undefined,
+          )}
+        </Box>
+      )
     }
 
     return (

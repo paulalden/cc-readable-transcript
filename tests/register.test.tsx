@@ -1297,3 +1297,155 @@ const hotkeys = async (ui: Drawing): Promise<string[]> =>
 
     return key === undefined ? [] : [key]
   })
+
+// Off the terminal: text is proportional and lines have no fixed height, so
+// nothing may be drawn in line characters, pulled up over what is above it,
+// or coloured with a terminal's palette slot.
+const SLOTS = {
+  prose: 'ansi256(19)',
+  prompt: 'ansi256(20)',
+  tool: 'ansi256(21)',
+  toolLine: 'ansi256(27)',
+  toolBackground: 'ansi256(30)',
+  codeBackground: 'ansi256(17)',
+  separator: 'ansi256(32)',
+  rowTint: 'ansi256(22)',
+  spokenBackground: 'ansi256(36)',
+}
+
+const expectNoTerminalDrawing = async (ui: Drawing): Promise<void> => {
+  const boxes = await ui.findAll({ type: 'Box' })
+  const words = await ui.findAll({ type: 'Text' })
+
+  for (const { props } of [...boxes, ...words]) {
+    expect(JSON.stringify(props)).not.toContain('ansi256')
+    expect(Number(props.marginTop ?? 0)).toBeGreaterThanOrEqual(0)
+  }
+
+  for (const { text } of words) expect(text).not.toMatch(/[│╰├─]/)
+}
+
+const desktopBars = async (ui: Drawing): Promise<unknown[]> =>
+  (await ui.findAll({ type: 'Box' }))
+    .filter(({ props }) => props.position === 'absolute')
+    .map(({ props }) => props.backgroundColor)
+
+// The tint behind a row: the background of the Box holding all of it.
+const desktopTint = async (ui: Drawing): Promise<unknown> =>
+  (await ui.findAll({ type: 'Box' })).find(({ props }) => props.position !== 'absolute')?.props.backgroundColor
+
+// A reply's frame: a rounded border, its top and right clipped away.
+const desktopFrame = async (ui: Drawing): Promise<Record<string, unknown>[]> =>
+  (await ui.findAll({ type: 'Box' })).filter(({ props }) => props.borderStyle === 'round').map(({ props }) => props)
+
+test('desktop: a reply gets a line down the left and along the bottom, with its time', { options: SLOTS }, async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'desktop',
+    component: 'AssistantMessage',
+    requestId: 'desktop reply',
+    props: { text: '\u001b[2m[11:27:31]\u001b[0m Hello', isFirstOfReply: true },
+  })
+
+  expect(await shown(ui)).toBe('Hello')
+  expect(await desktopFrame(ui)).toMatchObject([{ borderColor: '#c895bf', left: 0, bottom: 0.5, top: -1, right: -2 }])
+  // The end of the bottom line, past the time.
+  expect(await desktopBars(ui)).toContain('#c895bf')
+  // Figures of one width, as the line is cut to fit them.
+  expect((await ui.find({ type: 'Text', text: '11:27:31' }))?.props.tabular).toBe(true)
+  await expectNoTerminalDrawing(ui)
+  await ui.unmount()
+})
+
+test('desktop: a hex colour from the options is used as it is', { options: { prose: '#123456' } }, async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'desktop',
+    component: 'AssistantMessage',
+    requestId: 'desktop hex',
+    props: { text: 'Hello', isFirstOfReply: true },
+  })
+
+  expect(await desktopFrame(ui)).toMatchObject([{ borderColor: '#123456' }])
+  await ui.unmount()
+})
+
+test('desktop: a tool call is one quiet line beside a solid one', { options: SLOTS }, async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'desktop',
+    component: 'ToolUse',
+    requestId: 'desktop tool',
+    props: { tool: 'Bash', input: { command: 'ls' }, isRunning: false, isErrored: false, isInterrupted: false },
+  } as never)
+
+  expect((await ui.find({ type: 'Text', text: /Bash\(ls\)/ }))?.props.color).toBe('inactive')
+  expect(await desktopBars(ui)).toEqual(['#ebcb8b'])
+  expect(await desktopTint(ui)).toBe('#ebcb8b14')
+  await expectNoTerminalDrawing(ui)
+  await ui.unmount()
+})
+
+test('desktop: a tint set as a hex colour is used as it is', { options: { toolBackground: '#123456' } }, async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'desktop',
+    component: 'ToolUse',
+    requestId: 'desktop tint',
+    props: { tool: 'Bash', input: { command: 'ls' }, isRunning: false, isErrored: false, isInterrupted: false },
+  } as never)
+
+  expect(await desktopTint(ui)).toBe('#123456')
+  await ui.unmount()
+})
+
+test('desktop: Bash output keeps its first lines, beside a solid line', { options: SLOTS }, async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'desktop',
+    component: 'ToolResult',
+    requestId: 'desktop output',
+    props: { tool: 'Bash', output: { stdout: 'a\nb\nc\nd\ne', stderr: '' }, isErrored: false },
+  } as never)
+
+  expect(await texts(ui)).toBe('a|b|c|… +2 lines')
+  expect(await desktopBars(ui)).toEqual(['#ebcb8b'])
+  expect(await desktopTint(ui)).toBe('#ebcb8b14')
+  await expectNoTerminalDrawing(ui)
+  await ui.unmount()
+})
+
+test('desktop: your messages are drawn as the app draws them', { options: SLOTS }, async ($, on) => {
+  engine(on)
+  const ui = await $.ui.mount({
+    plugin: PLUGIN,
+    surface: 'desktop',
+    component: 'UserMessage',
+    requestId: 'desktop mine',
+    props: { text: 'Hi', origin: { kind: 'composer' } },
+  } as never)
+
+  expect(await shown(ui)).toBe('Hi')
+  expect(await ui.findAll({ type: 'Box' })).toHaveLength(0)
+  await ui.unmount()
+})
+
+test('desktop: /replies shows its buttons without focus, in no line characters', { options: SLOTS }, async ($, on) => {
+  replies(on)
+  await $.session.start({ cwd: '/w', surface: 'desktop', isInteractive: true } as never)
+  await openReplies($)
+
+  const ui = await $.ui.mount({ ...repliesPane(false), surface: 'desktop' } as never)
+
+  expect(await texts(ui)).toContain('Reply 2 of 2')
+  expect(await texts(ui)).not.toContain('ctrl+x')
+  await ui.press({ key: 'older' })
+  expect(await texts(ui)).toContain('Plan')
+  await expectNoTerminalDrawing(ui)
+  await ui.unmount()
+})

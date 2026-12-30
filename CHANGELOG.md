@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Desktop app:** replies and tool rows get a solid coloured line, replies one
+  along the bottom too, with no text cut off. The terminal's drawing is unchanged.
+- **Tool rows on desktop:** they sit on a faint tint, as in the terminal.
+- **`ansi256(N)` colours on desktop:** they name a terminal's palette slot, so
+  the default for that option is used there.
+
 ## 0.23.1 (2026-12-27)
 
 - **Reading a reply aloud in tmux:** `s` no longer runs lines together when
